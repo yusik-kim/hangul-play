@@ -6,6 +6,17 @@
   <title>한글 놀이 - 어린이 글씨 익히기</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
+    :root {
+      --background: #FFFDF7;
+      --foreground: #1E293B;
+      --card: #FFFFFF;
+      --border: #E2E8F0;
+      --primary: #2563EB;
+      --primary-foreground: #FFFFFF;
+      --secondary: #F1F5F9;
+      --secondary-foreground: #334155;
+      --muted-foreground: #64748B;
+    }
     @keyframes popIn {
       0% { transform: scale(0.85); opacity: 0; }
       70% { transform: scale(1.04); opacity: 1; }
@@ -63,8 +74,8 @@
   </div>
 
   <!-- Custom Word Modal (for Stage 2 & 3) -->
-  <div id="wordModal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
-    <div class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+  <div id="wordModal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if (event.target === this) closeWordModal()">
+    <div class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-lg font-extrabold">✏️ 나만의 단어 추가 (2·3단계)</h3>
         <button onclick="closeWordModal()" class="text-xl font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
@@ -254,8 +265,8 @@
   </main>
 
   <footer class="w-full max-w-5xl mx-auto px-4 py-2 text-center text-[11px] text-[var(--muted-foreground)] opacity-75">
-    <span>v1.6</span>
-    <span id="ttsStatus" class="ml-1.5">· 음성 확인 중</span>
+    <span>v1.7</span>
+    <span id="ttsStatus" class="ml-1.5">· 음성 준비 중</span>
   </footer>
 
   <script>
@@ -340,19 +351,60 @@
     // =========================================================
     // 2. STATE
     // =========================================================
+    const SCORE_STORAGE_KEY = 'hangul_play_score_v1';
     let currentStage = 1;
     let currentTarget = null;
     let score = 0;
+    try {
+      const savedScore = parseInt(localStorage.getItem(SCORE_STORAGE_KEY) || '0', 10);
+      if (!Number.isNaN(savedScore) && savedScore >= 0) score = savedScore;
+    } catch (e) {}
+    document.getElementById('scoreText').textContent = score;
+
     let isMuted = false;
     let isTransitioning = false;
     let audioCtx = null;
 
     // =========================================================
-    // 3. AUDIO & SPEECH
+    // 3. AUDIO & SPEECH (Bundled MP3 via Web Audio + TTS fallback)
     // =========================================================
+    const AUDIO_MAP = {
+      "기역": "audio/k001.mp3", "니은": "audio/k002.mp3", "디귿": "audio/k003.mp3", "리을": "audio/k004.mp3",
+      "미음": "audio/k005.mp3", "비읍": "audio/k006.mp3", "시옷": "audio/k007.mp3", "이응": "audio/k008.mp3",
+      "지읒": "audio/k009.mp3", "치읓": "audio/k010.mp3", "키읔": "audio/k011.mp3", "티읕": "audio/k012.mp3",
+      "피읖": "audio/k013.mp3", "히읗": "audio/k014.mp3",
+      "아": "audio/k015.mp3", "야": "audio/k016.mp3", "어": "audio/k017.mp3", "여": "audio/k018.mp3",
+      "오": "audio/k019.mp3", "요": "audio/k020.mp3", "우": "audio/k021.mp3", "유": "audio/k022.mp3",
+      "으": "audio/k023.mp3", "이": "audio/k024.mp3",
+      "엄마": "audio/k025.mp3", "아빠": "audio/k026.mp3", "나비": "audio/k027.mp3", "사과": "audio/k028.mp3",
+      "바나나": "audio/k029.mp3", "강아지": "audio/k030.mp3", "고양이": "audio/k031.mp3", "우유": "audio/k032.mp3",
+      "모자": "audio/k033.mp3", "나무": "audio/k034.mp3", "자동차": "audio/k035.mp3", "포도": "audio/k036.mp3",
+      "구름": "audio/k037.mp3", "하늘": "audio/k038.mp3", "딸기": "audio/k039.mp3", "수박": "audio/k040.mp3",
+      "언니": "audio/k041.mp3", "오빠": "audio/k042.mp3", "아기": "audio/k043.mp3", "할머니": "audio/k044.mp3",
+      "나물": "audio/k045.mp3", "비행기": "audio/k046.mp3", "사자": "audio/k047.mp3", "과자": "audio/k048.mp3",
+      "바다": "audio/k049.mp3", "하나": "audio/k050.mp3", "송아지": "audio/k051.mp3", "오리": "audio/k052.mp3",
+      "호랑이": "audio/k053.mp3", "코끼리": "audio/k054.mp3", "토끼": "audio/k055.mp3", "우산": "audio/k056.mp3",
+      "여우": "audio/k057.mp3", "이유": "audio/k058.mp3", "모기": "audio/k059.mp3", "바지": "audio/k060.mp3",
+      "의자": "audio/k061.mp3", "무지개": "audio/k062.mp3", "자전거": "audio/k063.mp3", "기차": "audio/k064.mp3",
+      "버스": "audio/k065.mp3", "토마토": "audio/k066.mp3", "도토리": "audio/k067.mp3", "자두": "audio/k068.mp3",
+      "그림": "audio/k069.mp3", "바람": "audio/k070.mp3", "마음": "audio/k071.mp3", "고기": "audio/k072.mp3",
+      "호박": "audio/k073.mp3", "수저": "audio/k074.mp3",
+      "똑같은 글자를 골라보세요": "audio/k075.mp3",
+      "똑같은 낱말을 골라보세요": "audio/k076.mp3",
+      "선을 따라 예쁘게 써 보세요": "audio/k077.mp3",
+      "정답": "audio/k078.mp3",
+      "참 잘 썼어요": "audio/k079.mp3",
+      "선 따라 조금 더 꼼꼼히 써 볼까요": "audio/k080.mp3"
+    };
+
+    const audioBufferCache = new Map();
+    let currentAudioSource = null;
+    let audioPlayToken = 0;
+
     let currentUtterance = null;
     let speakTimer = null;
-    let speechUnlocked = false;
+    let retryTimer = null;
+    let seqTimer = null;
 
     function setTtsStatus(msg) {
       const el = document.getElementById('ttsStatus');
@@ -369,7 +421,6 @@
           audioCtx.resume().catch(() => {});
         }
         try {
-          // Play 1-sample silent buffer to keep mobile Web Audio session active
           const buf = audioCtx.createBuffer(1, 1, 22050);
           const src = audioCtx.createBufferSource();
           src.buffer = buf;
@@ -379,7 +430,10 @@
       }
     }
 
-    // Unlock Web Audio on first user touch/click anywhere
+    function unlockFallbackAudio() {
+      initAudio();
+    }
+
     ['touchstart', 'pointerdown', 'click'].forEach(evt => {
       document.addEventListener(evt, () => {
         initAudio();
@@ -401,7 +455,6 @@
       if (/yuna|sora/.test(name)) s += 65;
       if (/heami|jina/.test(name)) s += 45;
       if (/espeak|compact|eloquence/.test(name)) s -= 80;
-      // Local voices are much more reliable on tablets than network voices
       if (v.localService === true) s += 20;
       return s;
     }
@@ -416,20 +469,14 @@
 
     function populateVoiceSelect() {
       const sel = document.getElementById('voiceSelect');
-      if (!('speechSynthesis' in window)) {
-        setTtsStatus('음성 미지원 브라우저');
+      setTtsStatus('내장 음성 준비됨');
+      if (!sel || !('speechSynthesis' in window)) {
         if (sel) sel.classList.add('hidden');
         return;
       }
       const koVoices = getRankedKoreanVoices();
-      setTtsStatus(koVoices.length > 0 ? `한국어 음성 ${koVoices.length}개` : '한국어 음성 없음(기본 시도)');
-      if (!sel) return;
-      if (koVoices.length === 0) {
-        sel.classList.add('hidden');
-        return;
-      }
-      if (koVoices.length === 1) {
-        selectedVoiceURI = koVoices[0].voiceURI;
+      if (koVoices.length <= 1) {
+        if (koVoices.length === 1) selectedVoiceURI = koVoices[0].voiceURI;
         sel.classList.add('hidden');
         return;
       }
@@ -455,57 +502,70 @@
       if (currentTarget) speakTarget();
     }
 
-    const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-    let fallbackAudioEl = null;
-    let fallbackAudioUnlocked = false;
-    let ttsBrokenOnDevice = false;
-
-    function unlockFallbackAudio() {
-      try {
-        if (!fallbackAudioEl) {
-          fallbackAudioEl = new Audio();
-          fallbackAudioEl.referrerPolicy = 'no-referrer';
-        }
-        if (!fallbackAudioUnlocked) {
-          fallbackAudioEl.src = SILENT_WAV;
-          const p = fallbackAudioEl.play();
-          if (p && typeof p.then === 'function') {
-            p.then(() => { fallbackAudioUnlocked = true; }).catch(() => {});
-          } else {
-            fallbackAudioUnlocked = true;
-          }
-        }
-      } catch (e) {}
+    function stopCurrentPlayback() {
+      audioPlayToken++;
+      if (currentAudioSource) {
+        try { currentAudioSource.onended = null; currentAudioSource.stop(); } catch (e) {}
+        currentAudioSource = null;
+      }
+      if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
     }
 
-    function playExternalTtsFallback(text, onDone = null) {
-      try {
-        if (!fallbackAudioEl) {
-          fallbackAudioEl = new Audio();
-          fallbackAudioEl.referrerPolicy = 'no-referrer';
-        }
-        fallbackAudioEl.pause();
-        const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=gtx&tl=ko&q=${encodeURIComponent(text)}`;
-        fallbackAudioEl.onplay = () => {
-          fallbackAudioUnlocked = true;
-          setTtsStatus(`웹음성 재생: ${text}`);
-        };
-        fallbackAudioEl.onended = () => { if (onDone) onDone(); };
-        fallbackAudioEl.onerror = () => {
-          setTtsStatus(`웹음성 오류(${text})`);
-          if (onDone) onDone();
-        };
-        fallbackAudioEl.src = url;
-        const p = fallbackAudioEl.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch((err) => {
-            setTtsStatus(`재생 차단(${err && err.name ? err.name : 'err'})`);
-            if (onDone) onDone();
-          });
-        }
-      } catch (e) {
-        if (onDone) onDone();
+    async function loadAudioBuffer(url) {
+      if (audioBufferCache.has(url)) return audioBufferCache.get(url);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const arr = await res.arrayBuffer();
+      initAudio();
+      if (!audioCtx) throw new Error('No AudioContext');
+      const decoded = await new Promise((resolve, reject) => {
+        const p = audioCtx.decodeAudioData(arr, resolve, reject);
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+      });
+      audioBufferCache.set(url, decoded);
+      return decoded;
+    }
+
+    function playBundledAudio(url, text, rate = 1.0, onDone = null) {
+      stopCurrentPlayback();
+      const myToken = audioPlayToken;
+      initAudio();
+      if (!audioCtx) {
+        speakViaSpeechSynthesis(text, rate, onDone);
+        return;
       }
+      const startPlay = async () => {
+        try {
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+          const buffer = await loadAudioBuffer(url);
+          if (isMuted || myToken !== audioPlayToken) {
+            if (onDone) onDone();
+            return;
+          }
+          const src = audioCtx.createBufferSource();
+          src.buffer = buffer;
+          src.playbackRate.value = Math.max(0.72, Math.min(1.15, rate));
+          src.connect(audioCtx.destination);
+          currentAudioSource = src;
+          setTtsStatus(`재생: ${text}`);
+          src.onended = () => {
+            if (currentAudioSource === src) currentAudioSource = null;
+            if (myToken === audioPlayToken && onDone) onDone();
+          };
+          src.start(0);
+        } catch (err) {
+          if (myToken === audioPlayToken) {
+            speakViaSpeechSynthesis(text, rate, onDone);
+          }
+        }
+      };
+      startPlay();
     }
 
     function createUtterance(text, rate, voiceObj) {
@@ -515,31 +575,16 @@
       utter.rate = rate;
       utter.pitch = 1.0;
       utter.volume = 1.0;
-      if (voiceObj) {
-        utter.voice = voiceObj;
-      }
+      if (voiceObj) utter.voice = voiceObj;
       return utter;
     }
 
-    let seqTimer = null;
-    function speakKorean(text, rate = 0.95, fromUserGesture = false, onDone = null) {
-      if (isMuted) {
+    function speakViaSpeechSynthesis(text, rate = 0.95, onDone = null) {
+      if (isMuted || !('speechSynthesis' in window)) {
         if (onDone) onDone();
         return;
       }
-      if (fromUserGesture) {
-        unlockFallbackAudio();
-      }
-      if (!('speechSynthesis' in window) || ttsBrokenOnDevice) {
-        playExternalTtsFallback(text, onDone);
-        return;
-      }
       try {
-        if (speakTimer) {
-          clearTimeout(speakTimer);
-          speakTimer = null;
-        }
-
         const koVoices = getRankedKoreanVoices();
         const chosen = koVoices.find(v => v.voiceURI === selectedVoiceURI) || koVoices[0] || null;
         const voiceCandidates = [];
@@ -557,80 +602,65 @@
         };
 
         const trySpeak = (idx) => {
-          if (isMuted) {
+          if (isMuted || idx >= voiceCandidates.length) {
             finish();
             return;
           }
-          if (idx >= voiceCandidates.length) {
-            ttsBrokenOnDevice = true;
-            playExternalTtsFallback(text, finish);
-            return;
-          }
-
-          const voiceObj = voiceCandidates[idx];
-          const utter = createUtterance(text, rate, voiceObj);
+          const utter = createUtterance(text, rate, voiceCandidates[idx]);
           currentUtterance = utter;
           let settled = false;
 
           utter.onstart = () => {
             settled = true;
-            ttsBrokenOnDevice = false;
-            setTtsStatus(`재생 중: ${text}`);
+            setTtsStatus(`음성 재생: ${text}`);
           };
-
           utter.onend = () => {
             settled = true;
             if (currentUtterance === utter) currentUtterance = null;
             finish();
           };
-
           utter.onerror = (ev) => {
             if (settled) return;
             settled = true;
             const errCode = ev && ev.error ? ev.error : 'err';
-            setTtsStatus(`음성 오류(${errCode}) · 재시도`);
             if (errCode === 'not-allowed') {
               finish();
               return;
             }
-            setTimeout(() => trySpeak(idx + 1), 100);
+            retryTimer = setTimeout(() => trySpeak(idx + 1), 120);
           };
 
-          if (window.speechSynthesis.paused) {
-            window.speechSynthesis.resume();
-          }
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
           window.speechSynthesis.speak(utter);
-          speechUnlocked = true;
-
-          if (fromUserGesture && idx === 0) {
-            speakTimer = setTimeout(() => {
-              speakTimer = null;
-              if (!settled && !isMuted) {
-                settled = true;
-                try { window.speechSynthesis.cancel(); } catch (e) {}
-                setTimeout(() => trySpeak(idx + 1), 100);
-              }
-            }, 280);
-          }
         };
 
         const busy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
         if (busy) {
           window.speechSynthesis.cancel();
-          if (fromUserGesture && !speechUnlocked) {
+          speakTimer = setTimeout(() => {
+            speakTimer = null;
             trySpeak(0);
-          } else {
-            speakTimer = setTimeout(() => {
-              speakTimer = null;
-              trySpeak(0);
-            }, 100);
-          }
+          }, 100);
         } else {
           trySpeak(0);
         }
       } catch (e) {
-        playExternalTtsFallback(text, onDone);
+        if (onDone) onDone();
       }
+    }
+
+    function speakKorean(text, rate = 0.95, fromUserGesture = false, onDone = null) {
+      if (isMuted) {
+        if (onDone) onDone();
+        return;
+      }
+      const mappedUrl = AUDIO_MAP[text];
+      if (mappedUrl) {
+        playBundledAudio(mappedUrl, text, rate, onDone);
+        return;
+      }
+      stopCurrentPlayback();
+      speakViaSpeechSynthesis(text, rate, onDone);
     }
 
     function speakSequence(items, fromUserGesture = false) {
@@ -650,12 +680,11 @@
             clearTimeout(seqTimer);
             seqTimer = null;
           }
-          if (i + 1 < items.length) {
-            setTimeout(() => runIdx(i + 1, false), 140);
+          if (i + 1 < items.length && !isMuted) {
+            seqTimer = setTimeout(() => runIdx(i + 1, false), 160);
           }
         };
-        // Safety fallback in case onend never fires on mobile
-        const estMs = Math.max(2200, (item.text || '').length * 240);
+        const estMs = Math.max(3200, (item.text || '').length * 360);
         seqTimer = setTimeout(next, estMs);
         speakKorean(item.text, item.rate || 0.95, isGesture, next);
       };
@@ -711,12 +740,12 @@
     function toggleMute() {
       isMuted = !isMuted;
       document.getElementById('muteBtn').textContent = isMuted ? '🔇' : '🔊';
-      if (isMuted && 'speechSynthesis' in window) {
-        if (speakTimer) {
-          clearTimeout(speakTimer);
-          speakTimer = null;
+      if (isMuted) {
+        if (seqTimer) {
+          clearTimeout(seqTimer);
+          seqTimer = null;
         }
-        window.speechSynthesis.cancel();
+        stopCurrentPlayback();
       }
     }
 
@@ -999,7 +1028,7 @@
 
       const code = ch.charCodeAt(0) - 0xAC00;
       if (code < 0 || code > 11171) {
-        if (CONSONANT_STROKES[ch] || DOUBLE_MAP[ch]) {
+        if (CONSONANT_STROKES[ch] || DOUBLE_MAP[ch] || CLUSTER_MAP[ch]) {
           return getConsonantStrokes(ch, toAbs({ x: 0.14, y: 0.14, w: 0.72, h: 0.72 }));
         }
         if (VOWEL_STROKES[ch] || COMBINED_VOWEL_MAP[ch]) {
@@ -1249,9 +1278,11 @@
       };
     }
 
+    let activePointerId = null;
     traceCanvas.addEventListener('pointerdown', (e) => {
-      if (isTransitioning) return;
+      if (isTransitioning || activePointerId !== null) return;
       initAudio();
+      activePointerId = e.pointerId;
       isDrawing = true;
       traceCanvas.setPointerCapture(e.pointerId);
       const pos = getPointerPos(e);
@@ -1261,13 +1292,15 @@
     });
 
     traceCanvas.addEventListener('pointermove', (e) => {
-      if (!isDrawing || !currentStroke) return;
+      if (!isDrawing || !currentStroke || e.pointerId !== activePointerId) return;
       const pos = getPointerPos(e);
       currentStroke.push({ x: pos.x, y: pos.y, color: penColor });
       redrawTraceCanvas();
     });
 
-    function stopDrawing() {
+    function stopDrawing(e) {
+      if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
+      activePointerId = null;
       isDrawing = false;
       currentStroke = null;
     }
@@ -1369,9 +1402,9 @@
         return { ok: userPts.length >= 18, reason: 'fallback' };
       }
 
-      const tol = Math.max(24, boxSize * 0.17);
+      const tol = Math.min(28, Math.max(16, boxSize * 0.14));
       const tolSq = tol * tol;
-      const precTolSq = (tol * 1.45) * (tol * 1.45);
+      const precTolSq = (tol * 1.35) * (tol * 1.35);
 
       let minCharCoverage = 1;
       let totalCovered = 0;
@@ -1411,9 +1444,16 @@
         if (near) nearGuideCount++;
       }
       const precision = nearGuideCount / userPts.length;
+      const notOverScribbled = userPts.length <= allGuidePts.length * 3.5;
 
-      const ok = overallCoverage >= 0.58 && minCharCoverage >= 0.45 && precision >= 0.42;
+      const ok = overallCoverage >= 0.60 && minCharCoverage >= 0.48 && precision >= 0.48 && notOverScribbled;
       return { ok, overallCoverage, minCharCoverage, precision };
+    }
+
+    function addScore(delta = 1) {
+      score += delta;
+      document.getElementById('scoreText').textContent = score;
+      try { localStorage.setItem(SCORE_STORAGE_KEY, String(score)); } catch (e) {}
     }
 
     function completeTrace() {
@@ -1430,14 +1470,13 @@
         traceWrap.classList.remove('animate-shake');
         void traceWrap.offsetWidth;
         traceWrap.classList.add('animate-shake');
-        speakKorean('선 따라 조금 더 꼼꼼히 써 볼까요', 0.88, true);
+        speakKorean('선 따라 조금 더 꼼꼼히 써 볼까요', 0.92, true);
         return;
       }
 
       // Celebrate!
       isTransitioning = true;
-      score += 1;
-      document.getElementById('scoreText').textContent = score;
+      addScore(1);
 
       fb.textContent = '🎉';
       fb.className = 'text-lg sm:text-xl font-extrabold text-emerald-500 min-h-[1.5rem]';
@@ -1445,12 +1484,15 @@
       playSuccessChime();
       launchFireworks();
       setTimeout(() => {
-        speakKorean(`참 잘 썼어요! ${currentTarget.speak}`, 0.92);
-      }, 180);
+        speakSequence([
+          { text: '참 잘 썼어요', rate: 0.96 },
+          { text: currentTarget.speak, rate: 0.95 }
+        ], false);
+      }, 220);
 
       setTimeout(() => {
         nextQuestion();
-      }, 2100);
+      }, 2500);
     }
 
     // =========================================================
@@ -1623,8 +1665,7 @@
 
       if (choiceText === currentTarget.text) {
         isTransitioning = true;
-        score += 1;
-        document.getElementById('scoreText').textContent = score;
+        addScore(1);
 
         btnEl.classList.remove('border-[var(--border)]', 'bg-[var(--background)]');
         btnEl.classList.add('border-emerald-500', 'bg-emerald-500/15', 'scale-105');
@@ -1636,12 +1677,15 @@
         playSuccessChime();
         launchFireworks();
         setTimeout(() => {
-          speakKorean(`정답! ${currentTarget.speak}`, 0.92);
-        }, 180);
+          speakSequence([
+            { text: '정답', rate: 0.98 },
+            { text: currentTarget.speak, rate: 0.95 }
+          ], false);
+        }, 200);
 
         setTimeout(() => {
           nextQuestion();
-        }, 1900);
+        }, 2300);
       } else {
         btnEl.classList.remove('animate-shake');
         void btnEl.offsetWidth;
@@ -1652,7 +1696,7 @@
 
         playGentleBoop();
         setTimeout(() => {
-          speakKorean(spokenName, 0.85);
+          speakKorean(spokenName, 0.90);
         }, 140);
       }
     }
@@ -1687,33 +1731,49 @@
       const listEl = document.getElementById('customWordList');
       listEl.innerHTML = '';
       if (customWords.length === 0) {
-        listEl.innerHTML = '<p class="text-xs text-[var(--muted-foreground)] py-2">아직 추가한 단어가 없어요.</p>';
+        const emptyP = document.createElement('p');
+        emptyP.className = 'text-xs text-[var(--muted-foreground)] py-2';
+        emptyP.textContent = '아직 추가한 단어가 없어요.';
+        listEl.appendChild(emptyP);
         return;
       }
 
       customWords.forEach((w, idx) => {
         const row = document.createElement('div');
         row.className = 'flex items-center justify-between gap-2 bg-[var(--background)] border border-[var(--border)] rounded-2xl px-3 py-2';
-        row.innerHTML = `
-          <div class="flex items-center gap-2 font-bold text-sm">
-            <span class="text-lg">${w.emoji || '🌟'}</span>
-            <span>${w.text}</span>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">연습</button>
-            <button type="button" class="text-xs font-bold px-2 py-1 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer">삭제</button>
-          </div>
-        `;
-        const [practiceBtn, delBtn] = row.querySelectorAll('button');
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-2 font-bold text-sm';
+        const emSpan = document.createElement('span');
+        emSpan.className = 'text-lg';
+        emSpan.textContent = w.emoji || '🌟';
+        const txtSpan = document.createElement('span');
+        txtSpan.textContent = w.text;
+        left.append(emSpan, txtSpan);
+
+        const right = document.createElement('div');
+        right.className = 'flex items-center gap-1.5';
+        const practiceBtn = document.createElement('button');
+        practiceBtn.type = 'button';
+        practiceBtn.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer';
+        practiceBtn.textContent = '연습';
         practiceBtn.onclick = () => {
           closeWordModal();
           setStage(currentStage === 1 ? 2 : currentStage, w.text);
         };
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'text-xs font-bold px-2 py-1 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer';
+        delBtn.textContent = '삭제';
         delBtn.onclick = () => {
           customWords.splice(idx, 1);
           saveCustomWords();
           renderCustomWordList();
         };
+
+        right.append(practiceBtn, delBtn);
+        row.append(left, right);
         listEl.appendChild(row);
       });
     }
@@ -1739,6 +1799,10 @@
       modal.classList.remove('flex');
     }
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeWordModal();
+    });
+
     function addCustomWord(e) {
       e.preventDefault();
       const input = document.getElementById('newWordInput');
@@ -1746,20 +1810,25 @@
       if (!word) return;
 
       const exists = getAllWords().some(w => w.text === word);
-      if (!exists) {
-        customWords.push({
-          text: word,
-          speak: word,
-          emoji: selectedEmoji,
-          similar: []
-        });
-        SPEAK_MAP[word] = word;
-        saveCustomWords();
+      if (exists) {
+        input.value = '';
+        input.placeholder = '이미 있는 단어예요!';
+        setTimeout(() => { input.placeholder = '예: 토끼, 사랑해, 코끼리'; }, 1500);
+        return;
       }
+
+      customWords.push({
+        text: word,
+        speak: word,
+        emoji: selectedEmoji,
+        similar: []
+      });
+      SPEAK_MAP[word] = word;
+      saveCustomWords();
 
       input.value = '';
       renderCustomWordList();
-      speakKorean(`${word} 추가했어요`, 0.92);
+      speakKorean(`${word} 추가했어요`, 0.92, true);
     }
 
     // =========================================================
