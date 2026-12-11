@@ -258,6 +258,11 @@
 
   </main>
 
+  <footer class="w-full max-w-5xl mx-auto px-4 py-2 text-center text-[11px] text-[var(--muted-foreground)] opacity-75">
+    <span>v1.3</span>
+    <span id="ttsStatus" class="ml-1.5">· 음성 확인 중</span>
+  </footer>
+
   <script>
     // =========================================================
     // 1. DATA: Stage 1, Stage 2 & 3 Words + Custom Words
@@ -354,13 +359,28 @@
     let speakTimer = null;
     let speechUnlocked = false;
 
+    function setTtsStatus(msg) {
+      const el = document.getElementById('ttsStatus');
+      if (el) el.textContent = msg ? `· ${msg}` : '';
+    }
+
     function initAudio() {
       if (!audioCtx) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         if (AudioContext) audioCtx = new AudioContext();
       }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        try {
+          // Play 1-sample silent buffer to keep mobile Web Audio session active
+          const buf = audioCtx.createBuffer(1, 1, 22050);
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioCtx.destination);
+          src.start(0);
+        } catch (e) {}
       }
     }
 
@@ -400,8 +420,14 @@
 
     function populateVoiceSelect() {
       const sel = document.getElementById('voiceSelect');
-      if (!sel) return;
+      if (!('speechSynthesis' in window)) {
+        setTtsStatus('음성 미지원 브라우저');
+        if (sel) sel.classList.add('hidden');
+        return;
+      }
       const koVoices = getRankedKoreanVoices();
+      setTtsStatus(koVoices.length > 0 ? `한국어 음성 ${koVoices.length}개` : '한국어 음성 없음(기본 시도)');
+      if (!sel) return;
       if (koVoices.length === 0) {
         sel.classList.add('hidden');
         return;
@@ -452,7 +478,11 @@
     }
 
     function speakKorean(text, rate = 0.95, fromUserGesture = false) {
-      if (isMuted || !('speechSynthesis' in window)) return;
+      if (isMuted) return;
+      if (!('speechSynthesis' in window)) {
+        setTtsStatus('음성 미지원');
+        return;
+      }
       try {
         if (speakTimer) {
           clearTimeout(speakTimer);
@@ -466,12 +496,19 @@
 
           utter.onstart = () => {
             started = true;
+            setTtsStatus(`재생 중: ${text}`);
           };
 
-          utter.onerror = () => {
+          utter.onend = () => {
+            if (currentUtterance === utter) currentUtterance = null;
+          };
+
+          utter.onerror = (ev) => {
+            setTtsStatus(`음성 오류(${ev && ev.error ? ev.error : 'err'})`);
             if (useVoice && utter.voice) {
               const fallback = createUtterance(text, rate, false);
               currentUtterance = fallback;
+              fallback.onstart = () => { setTtsStatus(`기본음성 재생: ${text}`); };
               try {
                 window.speechSynthesis.resume();
                 window.speechSynthesis.speak(fallback);
@@ -485,23 +522,26 @@
           window.speechSynthesis.speak(utter);
           speechUnlocked = true;
 
-          // Watchdog: if cancel()+speak() collided on tablet, retry once after 260ms
+          // Watchdog: if cancel()+speak() collided or speaking was stuck, flush and retry
           if (allowWatchdog && fromUserGesture) {
             speakTimer = setTimeout(() => {
               speakTimer = null;
-              if (!started && !isMuted && !window.speechSynthesis.speaking) {
+              if (!started && !isMuted) {
                 try {
                   window.speechSynthesis.cancel();
                 } catch (e) {}
-                doSpeak(false, false);
+                setTimeout(() => {
+                  if (!started && !isMuted) {
+                    doSpeak(false, false);
+                  }
+                }, 80);
               }
-            }, 260);
+            }, 220);
           }
         };
 
         const busy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
         if (fromUserGesture) {
-          // Must call speak() synchronously inside user gesture on iOS/iPadOS Safari
           if (busy) {
             window.speechSynthesis.cancel();
           }
@@ -511,11 +551,13 @@
           speakTimer = setTimeout(() => {
             speakTimer = null;
             doSpeak(true, false);
-          }, 60);
+          }, 80);
         } else {
           doSpeak(true, false);
         }
-      } catch (e) {}
+      } catch (e) {
+        setTtsStatus('음성 예외');
+      }
     }
 
     function withReadyAudio(fn) {
