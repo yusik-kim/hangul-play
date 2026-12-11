@@ -254,7 +254,7 @@
   </main>
 
   <footer class="w-full max-w-5xl mx-auto px-4 py-2 text-center text-[11px] text-[var(--muted-foreground)] opacity-75">
-    <span>v1.5</span>
+    <span>v1.6</span>
     <span id="ttsStatus" class="ml-1.5">· 음성 확인 중</span>
   </footer>
 
@@ -455,28 +455,54 @@
       if (currentTarget) speakTarget();
     }
 
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
     let fallbackAudioEl = null;
+    let fallbackAudioUnlocked = false;
+    let ttsBrokenOnDevice = false;
+
+    function unlockFallbackAudio() {
+      try {
+        if (!fallbackAudioEl) {
+          fallbackAudioEl = new Audio();
+          fallbackAudioEl.referrerPolicy = 'no-referrer';
+        }
+        if (!fallbackAudioUnlocked) {
+          fallbackAudioEl.src = SILENT_WAV;
+          const p = fallbackAudioEl.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => { fallbackAudioUnlocked = true; }).catch(() => {});
+          } else {
+            fallbackAudioUnlocked = true;
+          }
+        }
+      } catch (e) {}
+    }
+
     function playExternalTtsFallback(text, onDone = null) {
       try {
-        if (fallbackAudioEl) {
-          fallbackAudioEl.pause();
-          fallbackAudioEl = null;
+        if (!fallbackAudioEl) {
+          fallbackAudioEl = new Audio();
+          fallbackAudioEl.referrerPolicy = 'no-referrer';
         }
+        fallbackAudioEl.pause();
         const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=gtx&tl=ko&q=${encodeURIComponent(text)}`;
-        const audio = new Audio();
-        audio.referrerPolicy = 'no-referrer';
-        audio.src = url;
-        fallbackAudioEl = audio;
-        audio.onplay = () => setTtsStatus(`웹음성 재생: ${text}`);
-        audio.onended = () => { if (onDone) onDone(); };
-        audio.onerror = () => {
-          setTtsStatus(`웹음성도 실패(${text})`);
+        fallbackAudioEl.onplay = () => {
+          fallbackAudioUnlocked = true;
+          setTtsStatus(`웹음성 재생: ${text}`);
+        };
+        fallbackAudioEl.onended = () => { if (onDone) onDone(); };
+        fallbackAudioEl.onerror = () => {
+          setTtsStatus(`웹음성 오류(${text})`);
           if (onDone) onDone();
         };
-        audio.play().catch(() => {
-          setTtsStatus('오디오 재생 차단됨');
-          if (onDone) onDone();
-        });
+        fallbackAudioEl.src = url;
+        const p = fallbackAudioEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch((err) => {
+            setTtsStatus(`재생 차단(${err && err.name ? err.name : 'err'})`);
+            if (onDone) onDone();
+          });
+        }
       } catch (e) {
         if (onDone) onDone();
       }
@@ -501,7 +527,10 @@
         if (onDone) onDone();
         return;
       }
-      if (!('speechSynthesis' in window)) {
+      if (fromUserGesture) {
+        unlockFallbackAudio();
+      }
+      if (!('speechSynthesis' in window) || ttsBrokenOnDevice) {
         playExternalTtsFallback(text, onDone);
         return;
       }
@@ -533,6 +562,7 @@
             return;
           }
           if (idx >= voiceCandidates.length) {
+            ttsBrokenOnDevice = true;
             playExternalTtsFallback(text, finish);
             return;
           }
@@ -544,6 +574,7 @@
 
           utter.onstart = () => {
             settled = true;
+            ttsBrokenOnDevice = false;
             setTtsStatus(`재생 중: ${text}`);
           };
 
@@ -1745,6 +1776,7 @@
 
     document.getElementById('startBtn').addEventListener('click', () => {
       initAudio();
+      unlockFallbackAudio();
       document.getElementById('startOverlay').classList.add('hidden');
       setStage(1);
     });
