@@ -172,7 +172,8 @@
         </div>
 
         <!-- Replay Sound Button -->
-        <button onclick="speakTarget()"
+        <button id="replayBtn" type="button" onclick="speakTarget()"
+          style="touch-action: manipulation;"
           class="w-full sm:w-auto flex items-center justify-center gap-2 bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-base sm:text-lg px-7 py-3.5 rounded-2xl shadow-md hover:opacity-95 active:scale-95 transition-all cursor-pointer">
           <span>🔊</span>
           <span>소리 다시 듣기</span>
@@ -208,7 +209,8 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button onclick="speakTarget()"
+          <button id="traceSpeakBtn" type="button" onclick="speakTarget()"
+            style="touch-action: manipulation;"
             class="flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-sm sm:text-base px-4 py-2.5 rounded-2xl shadow-sm hover:opacity-95 active:scale-95 transition-all cursor-pointer">
             <span>🔊</span>
             <span>듣기</span>
@@ -449,7 +451,7 @@
       return utter;
     }
 
-    function speakKorean(text, rate = 0.95) {
+    function speakKorean(text, rate = 0.95, fromUserGesture = false) {
       if (isMuted || !('speechSynthesis' in window)) return;
       try {
         if (speakTimer) {
@@ -457,13 +459,17 @@
           speakTimer = null;
         }
 
-        const doSpeak = (useVoice = true) => {
+        const doSpeak = (useVoice = true, allowWatchdog = true) => {
           const utter = createUtterance(text, rate, useVoice);
           currentUtterance = utter; // Keep reference so mobile GC doesn't drop it
+          let started = false;
+
+          utter.onstart = () => {
+            started = true;
+          };
 
           utter.onerror = () => {
             if (useVoice && utter.voice) {
-              // Retry once without explicit voice (use OS default ko-KR voice)
               const fallback = createUtterance(text, rate, false);
               currentUtterance = fallback;
               try {
@@ -478,18 +484,36 @@
           }
           window.speechSynthesis.speak(utter);
           speechUnlocked = true;
+
+          // Watchdog: if cancel()+speak() collided on tablet, retry once after 260ms
+          if (allowWatchdog && fromUserGesture) {
+            speakTimer = setTimeout(() => {
+              speakTimer = null;
+              if (!started && !isMuted && !window.speechSynthesis.speaking) {
+                try {
+                  window.speechSynthesis.cancel();
+                } catch (e) {}
+                doSpeak(false, false);
+              }
+            }, 260);
+          }
         };
 
-        // On iOS/Android, calling cancel() + speak() in the same tick can drop the new utterance.
-        // Only cancel if already speaking/pending, and wait briefly before speaking.
-        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        const busy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+        if (fromUserGesture) {
+          // Must call speak() synchronously inside user gesture on iOS/iPadOS Safari
+          if (busy) {
+            window.speechSynthesis.cancel();
+          }
+          doSpeak(true, true);
+        } else if (busy) {
           window.speechSynthesis.cancel();
           speakTimer = setTimeout(() => {
             speakTimer = null;
-            doSpeak(true);
+            doSpeak(true, false);
           }, 60);
         } else {
-          doSpeak(true);
+          doSpeak(true, false);
         }
       } catch (e) {}
     }
@@ -1196,10 +1220,10 @@
       nextQuestion(specificWord);
     }
 
-    function speakTarget() {
+    function speakTarget(fromUserGesture = true) {
       initAudio();
       if (!currentTarget) return;
-      speakKorean(currentTarget.speak);
+      speakKorean(currentTarget.speak, 0.95, fromUserGesture);
     }
 
     function nextQuestion(specificWord = null) {
@@ -1227,7 +1251,7 @@
         fb.textContent = '점선을 따라 손가락이나 펜으로 예쁘게 써 보세요!';
         fb.className = 'text-sm font-bold text-[var(--muted-foreground)]';
         requestAnimationFrame(() => setupTraceCanvasSize());
-        speakTarget();
+        speakTarget(false);
         return;
       }
 
@@ -1285,7 +1309,7 @@
         grid.appendChild(btn);
       });
 
-      speakTarget();
+      speakTarget(false);
     }
 
     function handleChoice(choiceText, btnEl) {
