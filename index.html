@@ -259,7 +259,7 @@
   </main>
 
   <footer class="w-full max-w-5xl mx-auto px-4 py-2 text-center text-[11px] text-[var(--muted-foreground)] opacity-75">
-    <span>v1.3</span>
+    <span>v1.4</span>
     <span id="ttsStatus" class="ml-1.5">· 음성 확인 중</span>
   </footer>
 
@@ -406,7 +406,8 @@
       if (/yuna|sora/.test(name)) s += 65;
       if (/heami|jina/.test(name)) s += 45;
       if (/espeak|compact|eloquence/.test(name)) s -= 80;
-      if (v.localService === false) s += 15;
+      // Local voices are much more reliable on tablets than network voices
+      if (v.localService === true) s += 20;
       return s;
     }
 
@@ -459,20 +460,33 @@
       if (currentTarget) speakTarget();
     }
 
-    function createUtterance(text, rate, useVoice) {
+    let fallbackAudioEl = null;
+    function playExternalTtsFallback(text) {
+      try {
+        if (fallbackAudioEl) {
+          fallbackAudioEl.pause();
+          fallbackAudioEl = null;
+        }
+        const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=gtx&tl=ko&q=${encodeURIComponent(text)}`;
+        const audio = new Audio();
+        audio.referrerPolicy = 'no-referrer';
+        audio.src = url;
+        fallbackAudioEl = audio;
+        audio.onplay = () => setTtsStatus(`웹음성 재생: ${text}`);
+        audio.onerror = () => setTtsStatus(`웹음성도 실패(${text})`);
+        audio.play().catch(() => setTtsStatus('오디오 재생 차단됨'));
+      } catch (e) {}
+    }
+
+    function createUtterance(text, rate, voiceObj) {
       const cleanText = /[.!?]$/.test(text) ? text : `${text}.`;
       const utter = new SpeechSynthesisUtterance(cleanText);
       utter.lang = 'ko-KR';
       utter.rate = rate;
       utter.pitch = 1.0;
       utter.volume = 1.0;
-
-      if (useVoice) {
-        const koVoices = getRankedKoreanVoices();
-        if (koVoices.length > 0) {
-          const chosen = koVoices.find(v => v.voiceURI === selectedVoiceURI) || koVoices[0];
-          utter.voice = chosen;
-        }
+      if (voiceObj) {
+        utter.voice = voiceObj;
       }
       return utter;
     }
@@ -480,7 +494,7 @@
     function speakKorean(text, rate = 0.95, fromUserGesture = false) {
       if (isMuted) return;
       if (!('speechSynthesis' in window)) {
-        setTtsStatus('음성 미지원');
+        playExternalTtsFallback(text);
         return;
       }
       try {
@@ -489,31 +503,45 @@
           speakTimer = null;
         }
 
-        const doSpeak = (useVoice = true, allowWatchdog = true) => {
-          const utter = createUtterance(text, rate, useVoice);
-          currentUtterance = utter; // Keep reference so mobile GC doesn't drop it
-          let started = false;
+        const koVoices = getRankedKoreanVoices();
+        const chosen = koVoices.find(v => v.voiceURI === selectedVoiceURI) || koVoices[0] || null;
+        // Build fallback chain: chosen voice -> other local/ko voices -> null (OS default)
+        const voiceCandidates = [];
+        if (chosen) voiceCandidates.push(chosen);
+        koVoices.forEach(v => {
+          if (!chosen || v.voiceURI !== chosen.voiceURI) voiceCandidates.push(v);
+        });
+        voiceCandidates.push(null);
+
+        const trySpeak = (idx) => {
+          if (isMuted) return;
+          if (idx >= voiceCandidates.length) {
+            playExternalTtsFallback(text);
+            return;
+          }
+
+          const voiceObj = voiceCandidates[idx];
+          const utter = createUtterance(text, rate, voiceObj);
+          currentUtterance = utter;
+          let settled = false;
 
           utter.onstart = () => {
-            started = true;
+            settled = true;
             setTtsStatus(`재생 중: ${text}`);
           };
 
           utter.onend = () => {
+            settled = true;
             if (currentUtterance === utter) currentUtterance = null;
           };
 
           utter.onerror = (ev) => {
-            setTtsStatus(`음성 오류(${ev && ev.error ? ev.error : 'err'})`);
-            if (useVoice && utter.voice) {
-              const fallback = createUtterance(text, rate, false);
-              currentUtterance = fallback;
-              fallback.onstart = () => { setTtsStatus(`기본음성 재생: ${text}`); };
-              try {
-                window.speechSynthesis.resume();
-                window.speechSynthesis.speak(fallback);
-              } catch (e) {}
-            }
+            if (settled) return;
+            settled = true;
+            const errCode = ev && ev.error ? ev.error : 'err';
+            setTtsStatus(`음성 오류(${errCode}) · 재시도`);
+            if (errCode === 'not-allowed') return;
+            setTimeout(() => trySpeak(idx + 1), 100);
           };
 
           if (window.speechSynthesis.paused) {
@@ -522,41 +550,36 @@
           window.speechSynthesis.speak(utter);
           speechUnlocked = true;
 
-          // Watchdog: if cancel()+speak() collided or speaking was stuck, flush and retry
-          if (allowWatchdog && fromUserGesture) {
+          // Watchdog if neither onstart nor onerror fires
+          if (fromUserGesture && idx === 0) {
             speakTimer = setTimeout(() => {
               speakTimer = null;
-              if (!started && !isMuted) {
-                try {
-                  window.speechSynthesis.cancel();
-                } catch (e) {}
-                setTimeout(() => {
-                  if (!started && !isMuted) {
-                    doSpeak(false, false);
-                  }
-                }, 80);
+              if (!settled && !isMuted) {
+                settled = true;
+                try { window.speechSynthesis.cancel(); } catch (e) {}
+                setTimeout(() => trySpeak(idx + 1), 100);
               }
-            }, 220);
+            }, 280);
           }
         };
 
         const busy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
-        if (fromUserGesture) {
-          if (busy) {
-            window.speechSynthesis.cancel();
-          }
-          doSpeak(true, true);
-        } else if (busy) {
+        if (busy) {
           window.speechSynthesis.cancel();
-          speakTimer = setTimeout(() => {
-            speakTimer = null;
-            doSpeak(true, false);
-          }, 80);
+          // Android/tablet TTS needs ~100ms after cancel() or it throws synthesis-failed
+          if (fromUserGesture && !speechUnlocked) {
+            trySpeak(0);
+          } else {
+            speakTimer = setTimeout(() => {
+              speakTimer = null;
+              trySpeak(0);
+            }, 100);
+          }
         } else {
-          doSpeak(true, false);
+          trySpeak(0);
         }
       } catch (e) {
-        setTtsStatus('음성 예외');
+        playExternalTtsFallback(text);
       }
     }
 
