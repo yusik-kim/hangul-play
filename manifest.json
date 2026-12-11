@@ -1,0 +1,10 @@
+{
+  "name": "한글 놀이",
+  "short_name": "한글 놀이",
+  "description": "어린이 한글 자음·모음·낱말·따라쓰기 놀이",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FFFDF7",
+  "theme_color": "#2563EB",
+  "lang": "ko"
+}

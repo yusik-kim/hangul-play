@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>한글 놀이 - 어린이 글씨 익히기</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2563EB" />
+  <script src="./vendor/tailwindcss.min.js"></script>
   <style>
     :root {
       --background: #FFFDF7;
@@ -265,7 +268,7 @@
   </main>
 
   <footer class="w-full max-w-5xl mx-auto px-4 py-2 text-center text-[11px] text-[var(--muted-foreground)] opacity-75">
-    <span>v1.7</span>
+    <span>v1.8</span>
     <span id="ttsStatus" class="ml-1.5">· 음성 준비 중</span>
   </footer>
 
@@ -502,6 +505,14 @@
       if (currentTarget) speakTarget();
     }
 
+    let transitionTimer = null;
+    let celebrateSpeakTimer = null;
+
+    function clearFlowTimers() {
+      if (transitionTimer) { clearTimeout(transitionTimer); transitionTimer = null; }
+      if (celebrateSpeakTimer) { clearTimeout(celebrateSpeakTimer); celebrateSpeakTimer = null; }
+    }
+
     function stopCurrentPlayback() {
       audioPlayToken++;
       if (currentAudioSource) {
@@ -510,6 +521,7 @@
       }
       if (speakTimer) { clearTimeout(speakTimer); speakTimer = null; }
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      if (seqTimer) { clearTimeout(seqTimer); seqTimer = null; }
       if ('speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
@@ -741,9 +753,9 @@
       isMuted = !isMuted;
       document.getElementById('muteBtn').textContent = isMuted ? '🔇' : '🔊';
       if (isMuted) {
-        if (seqTimer) {
-          clearTimeout(seqTimer);
-          seqTimer = null;
+        if (celebrateSpeakTimer) {
+          clearTimeout(celebrateSpeakTimer);
+          celebrateSpeakTimer = null;
         }
         stopCurrentPlayback();
       }
@@ -1483,14 +1495,17 @@
 
       playSuccessChime();
       launchFireworks();
-      setTimeout(() => {
+      clearFlowTimers();
+      celebrateSpeakTimer = setTimeout(() => {
+        celebrateSpeakTimer = null;
         speakSequence([
           { text: '참 잘 썼어요', rate: 0.96 },
           { text: currentTarget.speak, rate: 0.95 }
         ], false);
       }, 220);
 
-      setTimeout(() => {
+      transitionTimer = setTimeout(() => {
+        transitionTimer = null;
         nextQuestion();
       }, 2500);
     }
@@ -1510,6 +1525,8 @@
     }
 
     function setStage(stage, specificWord = null) {
+      clearFlowTimers();
+      stopCurrentPlayback();
       currentStage = stage;
       const btns = [
         document.getElementById('stage1Btn'),
@@ -1550,6 +1567,7 @@
     }
 
     function nextQuestion(specificWord = null, playIntro = false) {
+      clearFlowTimers();
       isTransitioning = false;
       const allWords = getAllWords();
       const pool = currentStage === 1 ? STAGE_1_ITEMS : allWords;
@@ -1676,14 +1694,17 @@
 
         playSuccessChime();
         launchFireworks();
-        setTimeout(() => {
+        clearFlowTimers();
+        celebrateSpeakTimer = setTimeout(() => {
+          celebrateSpeakTimer = null;
           speakSequence([
             { text: '정답', rate: 0.98 },
             { text: currentTarget.speak, rate: 0.95 }
           ], false);
         }, 200);
 
-        setTimeout(() => {
+        transitionTimer = setTimeout(() => {
+          transitionTimer = null;
           nextQuestion();
         }, 2300);
       } else {
@@ -1849,6 +1870,39 @@
       document.getElementById('startOverlay').classList.add('hidden');
       setStage(1);
     });
+
+    // =========================================================
+    // 9. SERVICE WORKER & AUTO-UPDATE (Zero manual refresh)
+    // =========================================================
+    const APP_VERSION = '1.8.0';
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      let hadController = Boolean(navigator.serviceWorker.controller);
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !reloading) {
+          reloading = true;
+          window.location.reload();
+        }
+        hadController = true;
+      });
+
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        const checkUpdate = () => {
+          fetch('./version.json', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              if (data && data.version && data.version !== APP_VERSION) {
+                reg.update();
+              }
+            })
+            .catch(() => {});
+        };
+        checkUpdate();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkUpdate();
+        });
+      }).catch(() => {});
+    }
   </script>
 </body>
 </html>
