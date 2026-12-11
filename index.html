@@ -348,15 +348,26 @@
     // =========================================================
     // 3. AUDIO & SPEECH
     // =========================================================
+    let currentUtterance = null;
+    let speakTimer = null;
+    let speechUnlocked = false;
+
     function initAudio() {
       if (!audioCtx) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         if (AudioContext) audioCtx = new AudioContext();
       }
       if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume();
+        audioCtx.resume().catch(() => {});
       }
     }
+
+    // Unlock Web Audio on first user touch/click anywhere
+    ['touchstart', 'pointerdown', 'click'].forEach(evt => {
+      document.addEventListener(evt, () => {
+        initAudio();
+      }, { once: true, passive: true });
+    });
 
     const VOICE_STORAGE_KEY = 'hangul_play_voice_uri_v1';
     let selectedVoiceURI = '';
@@ -391,10 +402,6 @@
       const koVoices = getRankedKoreanVoices();
       if (koVoices.length === 0) {
         sel.classList.add('hidden');
-        const fb = document.getElementById('feedbackBanner');
-        if (fb) {
-          fb.textContent = '⚠️ 이 브라우저에 한국어 음성이 없어요 (태블릿 Safari/Chrome 권장)';
-        }
         return;
       }
       if (koVoices.length === 1) {
@@ -424,67 +431,123 @@
       if (currentTarget) speakTarget();
     }
 
-    function speakKorean(text, rate = 0.95) {
-      if (isMuted || !('speechSynthesis' in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-        const cleanText = /[.!?]$/.test(text) ? text : `${text}.`;
-        const utter = new SpeechSynthesisUtterance(cleanText);
-        utter.lang = 'ko-KR';
-        utter.rate = rate;
-        utter.pitch = 1.0;
+    function createUtterance(text, rate, useVoice) {
+      const cleanText = /[.!?]$/.test(text) ? text : `${text}.`;
+      const utter = new SpeechSynthesisUtterance(cleanText);
+      utter.lang = 'ko-KR';
+      utter.rate = rate;
+      utter.pitch = 1.0;
+      utter.volume = 1.0;
 
+      if (useVoice) {
         const koVoices = getRankedKoreanVoices();
         if (koVoices.length > 0) {
           const chosen = koVoices.find(v => v.voiceURI === selectedVoiceURI) || koVoices[0];
           utter.voice = chosen;
         }
+      }
+      return utter;
+    }
 
-        window.speechSynthesis.speak(utter);
+    function speakKorean(text, rate = 0.95) {
+      if (isMuted || !('speechSynthesis' in window)) return;
+      try {
+        if (speakTimer) {
+          clearTimeout(speakTimer);
+          speakTimer = null;
+        }
+
+        const doSpeak = (useVoice = true) => {
+          const utter = createUtterance(text, rate, useVoice);
+          currentUtterance = utter; // Keep reference so mobile GC doesn't drop it
+
+          utter.onerror = () => {
+            if (useVoice && utter.voice) {
+              // Retry once without explicit voice (use OS default ko-KR voice)
+              const fallback = createUtterance(text, rate, false);
+              currentUtterance = fallback;
+              try {
+                window.speechSynthesis.resume();
+                window.speechSynthesis.speak(fallback);
+              } catch (e) {}
+            }
+          };
+
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+          window.speechSynthesis.speak(utter);
+          speechUnlocked = true;
+        };
+
+        // On iOS/Android, calling cancel() + speak() in the same tick can drop the new utterance.
+        // Only cancel if already speaking/pending, and wait briefly before speaking.
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+          speakTimer = setTimeout(() => {
+            speakTimer = null;
+            doSpeak(true);
+          }, 60);
+        } else {
+          doSpeak(true);
+        }
       } catch (e) {}
     }
 
-    function playSuccessChime() {
+    function withReadyAudio(fn) {
       if (isMuted) return;
       initAudio();
       if (!audioCtx) return;
-      const notes = [523.25, 659.25, 783.99, 1046.50];
-      notes.forEach((freq, i) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.08);
-        gain.gain.setValueAtTime(0.001, audioCtx.currentTime + i * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime + i * 0.08 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.08 + 0.32);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(audioCtx.currentTime + i * 0.08);
-        osc.stop(audioCtx.currentTime + i * 0.08 + 0.35);
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().then(fn).catch(() => {});
+      } else {
+        fn();
+      }
+    }
+
+    function playSuccessChime() {
+      withReadyAudio(() => {
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.08);
+          gain.gain.setValueAtTime(0.001, audioCtx.currentTime + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime + i * 0.08 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.08 + 0.32);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + i * 0.08);
+          osc.stop(audioCtx.currentTime + i * 0.08 + 0.35);
+        });
       });
     }
 
     function playGentleBoop() {
-      if (isMuted) return;
-      initAudio();
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(280, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.18);
-      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.22);
+      withReadyAudio(() => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(280, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.18);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.22);
+      });
     }
 
     function toggleMute() {
       isMuted = !isMuted;
       document.getElementById('muteBtn').textContent = isMuted ? '🔇' : '🔊';
       if (isMuted && 'speechSynthesis' in window) {
+        if (speakTimer) {
+          clearTimeout(speakTimer);
+          speakTimer = null;
+        }
         window.speechSynthesis.cancel();
       }
     }
@@ -1134,6 +1197,7 @@
     }
 
     function speakTarget() {
+      initAudio();
       if (!currentTarget) return;
       speakKorean(currentTarget.speak);
     }
@@ -1381,6 +1445,8 @@
       window.speechSynthesis.onvoiceschanged = () => {
         populateVoiceSelect();
       };
+      setTimeout(populateVoiceSelect, 300);
+      setTimeout(populateVoiceSelect, 1000);
     }
 
     document.getElementById('startBtn').addEventListener('click', () => {
