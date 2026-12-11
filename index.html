@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>한글 놀이 - 어린이 글씨 익히기</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      70% { transform: scale(1.04); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    @keyframes floatBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .animate-shake {
+      animation: gentleShake 0.4s ease-in-out;
+    }
+    .animate-bounce-soft {
+      animation: floatBounce 1.8s ease-in-out infinite;
+    }
+    .choice-btn {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .choice-btn:active {
+      transform: scale(0.95);
+    }
+    #traceCanvas {
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col m-0 p-0 select-none">
+
+  <!-- Fireworks / Confetti Overlay -->
+  <canvas id="fireworksCanvas" class="fixed inset-0 w-full h-full pointer-events-none z-50"></canvas>
+
+  <!-- First-tap Sound Unlock Banner -->
+  <div id="startOverlay" class="fixed inset-0 z-40 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <button id="startBtn" class="bg-[var(--card)] border-4 border-[var(--primary)] text-[var(--foreground)] rounded-3xl px-8 py-7 shadow-2xl max-w-sm w-full text-center space-y-3 hover:scale-105 transition-transform cursor-pointer">
+      <div class="text-6xl animate-bounce-soft">🎈</div>
+      <div class="text-2xl font-extrabold">한글 놀이 시작하기!</div>
+      <p class="text-sm text-[var(--muted-foreground)]">눌러서 소리를 켜고 재미있게 글자를 배워요</p>
+      <div class="inline-block mt-2 bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-lg px-6 py-3 rounded-2xl">
+        🔊 시작!
+      </div>
+    </button>
+  </div>
+
+  <!-- Custom Word Modal (for Stage 2 & 3) -->
+  <div id="wordModal" class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">✏️ 나만의 단어 추가 (2·3단계)</h3>
+        <button onclick="closeWordModal()" class="text-xl font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <form id="addWordForm" onsubmit="addCustomWord(event)" class="space-y-3">
+        <div>
+          <label for="newWordInput" class="block text-xs font-bold text-[var(--muted-foreground)] mb-1">단어 입력</label>
+          <input id="newWordInput" type="text" maxlength="8" placeholder="예: 토끼, 사랑해, 코끼리" required
+            class="w-full px-4 py-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] text-base font-bold focus:outline-none focus:border-[var(--primary)]" />
+        </div>
+
+        <div>
+          <span class="block text-xs font-bold text-[var(--muted-foreground)] mb-1.5">그림 고르기</span>
+          <div id="emojiPicker" class="flex flex-wrap gap-2">
+            <!-- Emoji buttons populated by JS -->
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-base py-3 rounded-2xl shadow-sm hover:opacity-95 active:scale-98 transition-all cursor-pointer">
+          ➕ 단어 추가하기
+        </button>
+      </form>
+
+      <div class="border-t border-[var(--border)] pt-3">
+        <div class="text-xs font-bold text-[var(--muted-foreground)] mb-2">내가 추가한 단어</div>
+        <div id="customWordList" class="max-h-40 overflow-y-auto space-y-2">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="w-full max-w-5xl mx-auto px-4 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex items-center gap-2">
+      <span class="text-3xl">🐣</span>
+      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">한글 놀이</h1>
+    </div>
+
+    <!-- Stage Switcher -->
+    <div class="flex items-center gap-1.5 bg-[var(--card)] p-1.5 rounded-2xl border border-[var(--border)] shadow-sm overflow-x-auto">
+      <button id="stage1Btn" onclick="setStage(1)"
+        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
+        1단계 · 글자
+      </button>
+      <button id="stage2Btn" onclick="setStage(2)"
+        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
+        2단계 · 낱말
+      </button>
+      <button id="stage3Btn" onclick="setStage(3)"
+        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
+        3단계 · 따라쓰기
+      </button>
+    </div>
+
+    <!-- Right Controls: Add Word, Score, Sound -->
+    <div class="flex items-center gap-2">
+      <button onclick="openWordModal()"
+        class="bg-[var(--card)] border border-[var(--border)] px-3 py-2 rounded-2xl text-xs sm:text-sm font-bold shadow-sm hover:border-[var(--primary)] transition-colors cursor-pointer">
+        ➕ 단어 추가
+      </button>
+      <div class="flex items-center gap-1.5 bg-[var(--card)] border border-[var(--border)] px-3 py-2 rounded-2xl font-bold text-sm sm:text-base shadow-sm">
+        <span>⭐</span>
+        <span id="scoreText" class="tabular-nums">0</span>
+      </div>
+      <select id="voiceSelect" onchange="onVoiceChange(this.value)" title="한국어 목소리 선택"
+        class="hidden max-w-[130px] bg-[var(--card)] border border-[var(--border)] px-2.5 py-2 rounded-2xl text-xs font-bold shadow-sm cursor-pointer truncate">
+      </select>
+      <button id="muteBtn" onclick="toggleMute()" title="소리 켜기/끄기"
+        class="bg-[var(--card)] border border-[var(--border)] px-3 py-2 rounded-2xl text-base sm:text-lg shadow-sm hover:opacity-80 cursor-pointer">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Learning Area -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 py-3 flex flex-col justify-center">
+
+    <!-- STAGE 1 & 2 VIEW: Left (Question) & Right (Choices) -->
+    <div id="quizView" class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-stretch">
+      <!-- LEFT SCREEN: Target Letter / Word -->
+      <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-between shadow-sm min-h-[280px] sm:min-h-[380px] relative overflow-hidden">
+        <div class="w-full flex items-center justify-between">
+          <span id="stageBadge" class="text-xs sm:text-sm font-bold px-3 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+            1단계 · 자음/모음
+          </span>
+          <button onclick="nextQuestion()" class="text-xs sm:text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2.5 py-1 rounded-lg border border-[var(--border)] cursor-pointer">
+            다른 문제 ↻
+          </button>
+        </div>
+
+        <!-- Big Target Display -->
+        <div id="targetContainer" onclick="speakTarget()" class="my-4 flex flex-col items-center justify-center cursor-pointer group">
+          <div id="targetEmoji" class="text-5xl sm:text-6xl mb-2 hidden"></div>
+          <div id="targetText"
+            class="font-black tracking-tight leading-none text-center transition-transform group-hover:scale-105"
+            style="font-size: clamp(5rem, 14vw, 8.5rem);">
+            ㄱ
+          </div>
+          <div id="targetHint" class="mt-3 text-base sm:text-lg font-bold text-[var(--muted-foreground)] min-h-[1.75rem]">
+            &nbsp;
+          </div>
+        </div>
+
+        <!-- Replay Sound Button -->
+        <button onclick="speakTarget()"
+          class="w-full sm:w-auto flex items-center justify-center gap-2 bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-base sm:text-lg px-7 py-3.5 rounded-2xl shadow-md hover:opacity-95 active:scale-95 transition-all cursor-pointer">
+          <span>🔊</span>
+          <span>소리 다시 듣기</span>
+        </button>
+      </section>
+
+      <!-- RIGHT SCREEN: Choices -->
+      <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-sm min-h-[280px] sm:min-h-[380px]">
+        <div class="text-center mb-3">
+          <h2 class="text-base sm:text-lg font-extrabold">똑같은 글자를 골라보세요!</h2>
+          <p id="feedbackBanner" class="text-sm font-bold mt-1 min-h-[1.5rem] text-[var(--muted-foreground)]">
+            카드를 누르면 소리가 나와요
+          </p>
+        </div>
+
+        <!-- 2x2 Choice Grid -->
+        <div id="choicesGrid" class="grid grid-cols-2 gap-3 sm:gap-4 flex-1 items-stretch">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+    </div>
+
+    <!-- STAGE 3 VIEW: Top (Target Word) & Bottom (Dotted Tracing Pad) -->
+    <div id="traceView" class="hidden flex-col gap-4 max-w-3xl w-full mx-auto">
+      <!-- TOP: Target Word Card -->
+      <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl px-6 py-4 sm:py-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+        <div class="flex items-center gap-4">
+          <span id="traceEmoji" class="text-4xl sm:text-5xl">🦋</span>
+          <div>
+            <div class="text-xs font-bold text-[var(--muted-foreground)]">3단계 · 점선 따라 쓰기</div>
+            <div id="traceTargetWord" class="text-3xl sm:text-5xl font-black tracking-wide leading-tight">나비</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="speakTarget()"
+            class="flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-sm sm:text-base px-4 py-2.5 rounded-2xl shadow-sm hover:opacity-95 active:scale-95 transition-all cursor-pointer">
+            <span>🔊</span>
+            <span>듣기</span>
+          </button>
+          <button onclick="nextQuestion()"
+            class="text-xs sm:text-sm font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-3.5 py-2.5 rounded-2xl border border-[var(--border)] cursor-pointer">
+            다른 단어 ↻
+          </button>
+        </div>
+      </section>
+
+      <!-- BOTTOM: Dotted Tracing Canvas -->
+      <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p id="traceFeedback" class="text-sm font-bold text-[var(--muted-foreground)]">
+            점선을 따라 손가락이나 펜으로 예쁘게 써 보세요!
+          </p>
+          <!-- Simple Pen Colors -->
+          <div class="flex items-center gap-2">
+            <button onclick="setPenColor('#2563EB')" data-color="#2563EB" class="pen-color-btn w-7 h-7 rounded-full bg-blue-600 ring-2 ring-offset-2 ring-blue-600 cursor-pointer" title="파랑"></button>
+            <button onclick="setPenColor('#E11D48')" data-color="#E11D48" class="pen-color-btn w-7 h-7 rounded-full bg-rose-600 cursor-pointer" title="빨강"></button>
+            <button onclick="setPenColor('#16A34A')" data-color="#16A34A" class="pen-color-btn w-7 h-7 rounded-full bg-green-600 cursor-pointer" title="초록"></button>
+            <button onclick="setPenColor('#9333EA')" data-color="#9333EA" class="pen-color-btn w-7 h-7 rounded-full bg-purple-600 cursor-pointer" title="보라"></button>
+          </div>
+        </div>
+
+        <!-- Canvas Wrapper -->
+        <div id="traceCanvasWrap" class="relative w-full h-[250px] sm:h-[300px] rounded-2xl bg-[var(--background)] border-2 border-dashed border-[var(--border)] overflow-hidden">
+          <canvas id="traceCanvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <button onclick="clearTracePad()"
+            class="flex-1 sm:flex-none px-5 py-3 rounded-2xl border-2 border-[var(--border)] font-bold text-sm sm:text-base hover:bg-[var(--secondary)] active:scale-95 transition-all cursor-pointer">
+            🔄 다시 쓰기
+          </button>
+          <button id="traceDoneBtn" onclick="completeTrace()"
+            class="flex-1 sm:flex-none px-8 py-3 rounded-2xl bg-emerald-500 text-white font-extrabold text-base sm:text-lg shadow-md hover:bg-emerald-600 active:scale-95 transition-all cursor-pointer">
+            ✅ 다 썼어요!
+          </button>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <script>
+    // =========================================================
+    // 1. DATA: Stage 1, Stage 2 & 3 Words + Custom Words
+    // =========================================================
+    const STAGE_1_ITEMS = [
+      // 자음
+      { text: 'ㄱ', speak: '기역', similar: ['ㅋ', 'ㄴ', 'ㄷ', 'ㄹ'] },
+      { text: 'ㄴ', speak: '니은', similar: ['ㄷ', 'ㄱ', 'ㄹ', 'ㅁ'] },
+      { text: 'ㄷ', speak: '디귿', similar: ['ㅌ', 'ㄴ', 'ㅁ', 'ㄹ'] },
+      { text: 'ㄹ', speak: '리을', similar: ['ㄷ', 'ㅂ', 'ㅁ', 'ㄴ'] },
+      { text: 'ㅁ', speak: '미음', similar: ['ㅂ', 'ㅇ', 'ㄷ', 'ㅍ'] },
+      { text: 'ㅂ', speak: '비읍', similar: ['ㅍ', 'ㅁ', 'ㄹ', 'ㄷ'] },
+      { text: 'ㅅ', speak: '시옷', similar: ['ㅈ', 'ㅊ', 'ㅎ', 'ㅇ'] },
+      { text: 'ㅇ', speak: '이응', similar: ['ㅎ', 'ㅁ', 'ㅂ', 'ㅅ'] },
+      { text: 'ㅈ', speak: '지읒', similar: ['ㅊ', 'ㅅ', 'ㅎ', 'ㄱ'] },
+      { text: 'ㅊ', speak: '치읓', similar: ['ㅈ', 'ㅎ', 'ㅅ', 'ㅌ'] },
+      { text: 'ㅋ', speak: '키읔', similar: ['ㄱ', 'ㅌ', 'ㅍ', 'ㄷ'] },
+      { text: 'ㅌ', speak: '티읕', similar: ['ㄷ', 'ㅋ', 'ㅍ', 'ㅁ'] },
+      { text: 'ㅍ', speak: '피읖', similar: ['ㅂ', 'ㅁ', 'ㅌ', 'ㄹ'] },
+      { text: 'ㅎ', speak: '히읗', similar: ['ㅇ', 'ㅊ', 'ㅈ', 'ㅅ'] },
+      // 모음
+      { text: 'ㅏ', speak: '아', similar: ['ㅑ', 'ㅓ', 'ㅗ', 'ㅣ'] },
+      { text: 'ㅑ', speak: '야', similar: ['ㅏ', 'ㅕ', 'ㅛ', 'ㅓ'] },
+      { text: 'ㅓ', speak: '어', similar: ['ㅕ', 'ㅏ', 'ㅜ', 'ㅡ'] },
+      { text: 'ㅕ', speak: '여', similar: ['ㅓ', 'ㅑ', 'ㅠ', 'ㅏ'] },
+      { text: 'ㅗ', speak: '오', similar: ['ㅛ', 'ㅜ', 'ㅏ', 'ㅡ'] },
+      { text: 'ㅛ', speak: '요', similar: ['ㅗ', 'ㅠ', 'ㅑ', 'ㅜ'] },
+      { text: 'ㅜ', speak: '우', similar: ['ㅠ', 'ㅗ', 'ㅓ', 'ㅡ'] },
+      { text: 'ㅠ', speak: '유', similar: ['ㅜ', 'ㅛ', 'ㅕ', 'ㅗ'] },
+      { text: 'ㅡ', speak: '으', similar: ['ㅣ', 'ㅗ', 'ㅜ', 'ㅏ'] },
+      { text: 'ㅣ', speak: '이', similar: ['ㅡ', 'ㅏ', 'ㅓ', 'ㅗ'] }
+    ];
+
+    const DEFAULT_WORDS = [
+      { text: '엄마', speak: '엄마', emoji: '👩', similar: ['아빠', '언니', '오빠', '아기'] },
+      { text: '아빠', speak: '아빠', emoji: '👨', similar: ['엄마', '오빠', '아기', '할머니'] },
+      { text: '나비', speak: '나비', emoji: '🦋', similar: ['나무', '나물', '바나나', '비행기'] },
+      { text: '사과', speak: '사과', emoji: '🍎', similar: ['사자', '과자', '수박', '포도'] },
+      { text: '바나나', speak: '바나나', emoji: '🍌', similar: ['바다', '나비', '사과', '하나'] },
+      { text: '강아지', speak: '강아지', emoji: '🐶', similar: ['고양이', '아기', '송아지', '오리'] },
+      { text: '고양이', speak: '고양이', emoji: '🐱', similar: ['강아지', '호랑이', '코끼리', '토끼'] },
+      { text: '우유', speak: '우유', emoji: '🥛', similar: ['우산', '여우', '이유', '모자'] },
+      { text: '모자', speak: '모자', emoji: '👒', similar: ['모기', '사자', '바지', '의자'] },
+      { text: '나무', speak: '나무', emoji: '🌳', similar: ['나비', '구름', '무지개', '하늘'] },
+      { text: '자동차', speak: '자동차', emoji: '🚗', similar: ['자전거', '기차', '버스', '비행기'] },
+      { text: '포도', speak: '포도', emoji: '🍇', similar: ['토마토', '도토리', '사과', '자두'] },
+      { text: '구름', speak: '구름', emoji: '☁️', similar: ['그림', '나무', '바람', '하늘'] },
+      { text: '하늘', speak: '하늘', emoji: '🌤️', similar: ['하나', '바다', '구름', '마음'] },
+      { text: '딸기', speak: '딸기', emoji: '🍓', similar: ['아기', '고기', '수박', '토끼'] },
+      { text: '수박', speak: '수박', emoji: '🍉', similar: ['사과', '호박', '수저', '바나나'] }
+    ];
+
+    const STORAGE_KEY = 'hangul_play_custom_words_v1';
+    let customWords = [];
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) customWords = JSON.parse(saved);
+    } catch (e) {
+      customWords = [];
+    }
+
+    function getAllWords() {
+      return [...DEFAULT_WORDS, ...customWords];
+    }
+
+    const SPEAK_MAP = {
+      '언니': '언니', '오빠': '오빠', '아기': '아기', '할머니': '할머니',
+      '나물': '나물', '비행기': '비행기', '사자': '사자', '과자': '과자',
+      '바다': '바다', '하나': '하나', '송아지': '송아지', '오리': '오리',
+      '호랑이': '호랑이', '코끼리': '코끼리', '토끼': '토끼', '우산': '우산',
+      '여우': '여우', '이유': '이유', '모기': '모기', '바지': '바지',
+      '의자': '의자', '무지개': '무지개', '자전거': '자전거', '기차': '기차',
+      '버스': '버스', '토마토': '토마토', '도토리': '도토리', '자두': '자두',
+      '그림': '그림', '바람': '바람', '마음': '마음', '고기': '고기',
+      '호박': '호박', '수저': '수저'
+    };
+    STAGE_1_ITEMS.forEach(item => { SPEAK_MAP[item.text] = item.speak; });
+    DEFAULT_WORDS.forEach(item => { SPEAK_MAP[item.text] = item.speak; });
+
+    // =========================================================
+    // 2. STATE
+    // =========================================================
+    let currentStage = 1;
+    let currentTarget = null;
+    let score = 0;
+    let isMuted = false;
+    let isTransitioning = false;
+    let audioCtx = null;
+
+    // =========================================================
+    // 3. AUDIO & SPEECH
+    // =========================================================
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    const VOICE_STORAGE_KEY = 'hangul_play_voice_uri_v1';
+    let selectedVoiceURI = '';
+    try {
+      selectedVoiceURI = localStorage.getItem(VOICE_STORAGE_KEY) || '';
+    } catch (e) {}
+
+    function scoreKoreanVoice(v) {
+      const name = (v.name || '').toLowerCase();
+      let s = 0;
+      if (/natural|online|neural|premium|enhanced/.test(name)) s += 100;
+      if (/google/.test(name)) s += 85;
+      if (/sunhi|injoon|hyunsu|seoyeon/.test(name)) s += 75;
+      if (/yuna|sora/.test(name)) s += 65;
+      if (/heami|jina/.test(name)) s += 45;
+      if (/espeak|compact|eloquence/.test(name)) s -= 80;
+      if (v.localService === false) s += 15;
+      return s;
+    }
+
+    function getRankedKoreanVoices() {
+      if (!('speechSynthesis' in window)) return [];
+      const voices = window.speechSynthesis.getVoices() || [];
+      return voices
+        .filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'))
+        .sort((a, b) => scoreKoreanVoice(b) - scoreKoreanVoice(a));
+    }
+
+    function populateVoiceSelect() {
+      const sel = document.getElementById('voiceSelect');
+      if (!sel) return;
+      const koVoices = getRankedKoreanVoices();
+      if (koVoices.length === 0) {
+        sel.classList.add('hidden');
+        const fb = document.getElementById('feedbackBanner');
+        if (fb) {
+          fb.textContent = '⚠️ 이 브라우저에 한국어 음성이 없어요 (태블릿 Safari/Chrome 권장)';
+        }
+        return;
+      }
+      if (koVoices.length === 1) {
+        selectedVoiceURI = koVoices[0].voiceURI;
+        sel.classList.add('hidden');
+        return;
+      }
+      sel.innerHTML = '';
+      koVoices.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.voiceURI;
+        opt.textContent = v.name.replace(/Microsoft |Google |Apple /g, '').slice(0, 20);
+        sel.appendChild(opt);
+      });
+      if (selectedVoiceURI && koVoices.some(v => v.voiceURI === selectedVoiceURI)) {
+        sel.value = selectedVoiceURI;
+      } else {
+        selectedVoiceURI = koVoices[0].voiceURI;
+        sel.value = selectedVoiceURI;
+      }
+      sel.classList.remove('hidden');
+    }
+
+    function onVoiceChange(uri) {
+      selectedVoiceURI = uri;
+      try { localStorage.setItem(VOICE_STORAGE_KEY, uri); } catch (e) {}
+      if (currentTarget) speakTarget();
+    }
+
+    function speakKorean(text, rate = 0.95) {
+      if (isMuted || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const cleanText = /[.!?]$/.test(text) ? text : `${text}.`;
+        const utter = new SpeechSynthesisUtterance(cleanText);
+        utter.lang = 'ko-KR';
+        utter.rate = rate;
+        utter.pitch = 1.0;
+
+        const koVoices = getRankedKoreanVoices();
+        if (koVoices.length > 0) {
+          const chosen = koVoices.find(v => v.voiceURI === selectedVoiceURI) || koVoices[0];
+          utter.voice = chosen;
+        }
+
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    function playSuccessChime() {
+      if (isMuted) return;
+      initAudio();
+      if (!audioCtx) return;
+      const notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + i * 0.08);
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime + i * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime + i * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.08 + 0.32);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + i * 0.08);
+        osc.stop(audioCtx.currentTime + i * 0.08 + 0.35);
+      });
+    }
+
+    function playGentleBoop() {
+      if (isMuted) return;
+      initAudio();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(280, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.22);
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      document.getElementById('muteBtn').textContent = isMuted ? '🔇' : '🔊';
+      if (isMuted && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    // =========================================================
+    // 4. FIREWORKS / CONFETTI ANIMATION
+    // =========================================================
+    const fwCanvas = document.getElementById('fireworksCanvas');
+    const fwCtx = fwCanvas.getContext('2d');
+    let particles = [];
+    let animId = null;
+
+    function resizeFireworksCanvas() {
+      fwCanvas.width = window.innerWidth;
+      fwCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeFireworksCanvas);
+    resizeFireworksCanvas();
+
+    function launchFireworks() {
+      const colors = ['#FF595E', '#FFCA3A', '#8AC926', '#1982C4', '#6A4C93', '#FF924C'];
+      const bursts = 4;
+      for (let b = 0; b < bursts; b++) {
+        const cx = fwCanvas.width * (0.2 + Math.random() * 0.6);
+        const cy = fwCanvas.height * (0.2 + Math.random() * 0.45);
+        for (let i = 0; i < 38; i++) {
+          const angle = (Math.PI * 2 * i) / 38 + (Math.random() - 0.5) * 0.25;
+          const speed = 3 + Math.random() * 6.5;
+          particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.5,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            size: 4 + Math.random() * 5,
+            alpha: 1,
+            gravity: 0.16,
+            drag: 0.97,
+            isRect: Math.random() > 0.4,
+            rotation: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 0.25
+          });
+        }
+      }
+      if (!animId) animateFireworks();
+    }
+
+    function animateFireworks() {
+      fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+      particles = particles.filter(p => p.alpha > 0.03);
+      for (const p of particles) {
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= 0.015;
+        p.rotation += p.rotSpeed;
+
+        fwCtx.save();
+        fwCtx.globalAlpha = Math.max(0, p.alpha);
+        fwCtx.fillStyle = p.color;
+        fwCtx.translate(p.x, p.y);
+        fwCtx.rotate(p.rotation);
+        if (p.isRect) {
+          fwCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+        } else {
+          fwCtx.beginPath();
+          fwCtx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+          fwCtx.fill();
+        }
+        fwCtx.restore();
+      }
+      if (particles.length > 0) {
+        animId = requestAnimationFrame(animateFireworks);
+      } else {
+        animId = null;
+        fwCtx.clearRect(0, 0, fwCanvas.width, fwCanvas.height);
+      }
+    }
+
+    // =========================================================
+    // 5. STAGE 3 TRACING PAD (Dotted Guide + Finger/Pen Drawing)
+    // =========================================================
+    const traceCanvas = document.getElementById('traceCanvas');
+    const traceCtx = traceCanvas.getContext('2d');
+    const traceWrap = document.getElementById('traceCanvasWrap');
+    let isDrawing = false;
+    let penColor = '#2563EB';
+    let userStrokes = []; // Array of stroke arrays: [{x, y, color}]
+    let currentStroke = null;
+
+    function setPenColor(color) {
+      penColor = color;
+      document.querySelectorAll('.pen-color-btn').forEach(btn => {
+        if (btn.dataset.color === color) {
+          btn.classList.add('ring-2', 'ring-offset-2');
+          btn.style.setProperty('--tw-ring-color', color);
+        } else {
+          btn.classList.remove('ring-2', 'ring-offset-2');
+        }
+      });
+    }
+
+    function setupTraceCanvasSize() {
+      if (!traceWrap || currentStage !== 3) return;
+      const rect = traceWrap.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      traceCanvas.width = rect.width * dpr;
+      traceCanvas.height = rect.height * dpr;
+      traceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      redrawTraceCanvas();
+    }
+
+    window.addEventListener('resize', () => {
+      if (currentStage === 3) setupTraceCanvasSize();
+    });
+    window.addEventListener('themechange', () => {
+      if (currentStage === 3) redrawTraceCanvas();
+    });
+
+    // =========================================================
+    // Hangul Jamo Single-Line Stroke Guides (with Start Dot & Direction Arrow)
+    // =========================================================
+    const CONSONANT_STROKES = {
+      'ㄱ': [{ pts: [[0.18, 0.20], [0.82, 0.20], [0.76, 0.85]] }],
+      'ㄴ': [{ pts: [[0.22, 0.16], [0.22, 0.84], [0.86, 0.84]] }],
+      'ㄷ': [
+        { pts: [[0.22, 0.20], [0.84, 0.20]] },
+        { pts: [[0.22, 0.20], [0.22, 0.84], [0.86, 0.84]] }
+      ],
+      'ㄹ': [
+        { pts: [[0.18, 0.18], [0.82, 0.18], [0.82, 0.50]] },
+        { pts: [[0.18, 0.50], [0.82, 0.50]] },
+        { pts: [[0.18, 0.50], [0.18, 0.84], [0.84, 0.84]] }
+      ],
+      'ㅁ': [
+        { pts: [[0.22, 0.20], [0.22, 0.82]] },
+        { pts: [[0.22, 0.20], [0.78, 0.20], [0.78, 0.82]] },
+        { pts: [[0.22, 0.82], [0.78, 0.82]] }
+      ],
+      'ㅂ': [
+        { pts: [[0.22, 0.16], [0.22, 0.84]] },
+        { pts: [[0.78, 0.16], [0.78, 0.84]] },
+        { pts: [[0.22, 0.52], [0.78, 0.52]] },
+        { pts: [[0.22, 0.84], [0.78, 0.84]] }
+      ],
+      'ㅅ': [
+        { pts: [[0.52, 0.16], [0.42, 0.54], [0.16, 0.86]] },
+        { pts: [[0.48, 0.46], [0.84, 0.86]] }
+      ],
+      'ㅇ': [{ type: 'circle', cx: 0.50, cy: 0.50, rx: 0.35, ry: 0.35 }],
+      'ㅈ': [
+        { pts: [[0.18, 0.22], [0.82, 0.22], [0.46, 0.58], [0.16, 0.86]] },
+        { pts: [[0.50, 0.54], [0.84, 0.86]] }
+      ],
+      'ㅊ': [
+        { pts: [[0.50, 0.08], [0.50, 0.20]] },
+        { pts: [[0.18, 0.28], [0.82, 0.28], [0.46, 0.62], [0.16, 0.88]] },
+        { pts: [[0.50, 0.58], [0.84, 0.88]] }
+      ],
+      'ㅋ': [
+        { pts: [[0.18, 0.20], [0.82, 0.20], [0.76, 0.84]] },
+        { pts: [[0.18, 0.52], [0.78, 0.52]] }
+      ],
+      'ㅌ': [
+        { pts: [[0.20, 0.18], [0.82, 0.18]] },
+        { pts: [[0.20, 0.50], [0.78, 0.50]] },
+        { pts: [[0.20, 0.18], [0.20, 0.84], [0.84, 0.84]] }
+      ],
+      'ㅍ': [
+        { pts: [[0.16, 0.20], [0.84, 0.20]] },
+        { pts: [[0.34, 0.20], [0.34, 0.82]] },
+        { pts: [[0.66, 0.20], [0.66, 0.82]] },
+        { pts: [[0.16, 0.82], [0.84, 0.82]] }
+      ],
+      'ㅎ': [
+        { pts: [[0.50, 0.08], [0.50, 0.20]] },
+        { pts: [[0.16, 0.26], [0.84, 0.26]] },
+        { type: 'circle', cx: 0.50, cy: 0.62, rx: 0.27, ry: 0.25 }
+      ]
+    };
+
+    const DOUBLE_MAP = { 'ㄲ': 'ㄱ', 'ㄸ': 'ㄷ', 'ㅃ': 'ㅂ', 'ㅆ': 'ㅅ', 'ㅉ': 'ㅈ' };
+    const CLUSTER_MAP = {
+      'ㄳ': ['ㄱ', 'ㅅ'], 'ㄵ': ['ㄴ', 'ㅈ'], 'ㄶ': ['ㄴ', 'ㅎ'],
+      'ㄺ': ['ㄹ', 'ㄱ'], 'ㄻ': ['ㄹ', 'ㅁ'], 'ㄼ': ['ㄹ', 'ㅂ'],
+      'ㄽ': ['ㄹ', 'ㅅ'], 'ㄾ': ['ㄹ', 'ㅌ'], 'ㄿ': ['ㄹ', 'ㅍ'],
+      'ㅀ': ['ㄹ', 'ㅎ'], 'ㅄ': ['ㅂ', 'ㅅ']
+    };
+
+    function getConsonantStrokes(jamo, box) {
+      const mapStrokes = (strokes, b) => strokes.map(st => {
+        if (st.type === 'circle') {
+          return {
+            type: 'circle',
+            cx: b.x + st.cx * b.w,
+            cy: b.y + st.cy * b.h,
+            rx: st.rx * b.w,
+            ry: st.ry * b.h
+          };
+        }
+        return {
+          type: 'line',
+          pts: st.pts.map(([px, py]) => [b.x + px * b.w, b.y + py * b.h])
+        };
+      });
+
+      if (CONSONANT_STROKES[jamo]) {
+        return mapStrokes(CONSONANT_STROKES[jamo], box);
+      }
+      if (DOUBLE_MAP[jamo]) {
+        const base = CONSONANT_STROKES[DOUBLE_MAP[jamo]];
+        const leftBox = { x: box.x, y: box.y, w: box.w * 0.48, h: box.h };
+        const rightBox = { x: box.x + box.w * 0.52, y: box.y, w: box.w * 0.48, h: box.h };
+        return [...mapStrokes(base, leftBox), ...mapStrokes(base, rightBox)];
+      }
+      if (CLUSTER_MAP[jamo]) {
+        const [c1, c2] = CLUSTER_MAP[jamo];
+        const leftBox = { x: box.x, y: box.y, w: box.w * 0.48, h: box.h };
+        const rightBox = { x: box.x + box.w * 0.52, y: box.y, w: box.w * 0.48, h: box.h };
+        return [
+          ...mapStrokes(CONSONANT_STROKES[c1], leftBox),
+          ...mapStrokes(CONSONANT_STROKES[c2], rightBox)
+        ];
+      }
+      return [];
+    }
+
+    const VOWEL_STROKES = {
+      'ㅏ': [{ pts: [[0.35, 0.10], [0.35, 0.90]] }, { pts: [[0.35, 0.50], [0.85, 0.50]] }],
+      'ㅑ': [{ pts: [[0.35, 0.10], [0.35, 0.90]] }, { pts: [[0.35, 0.36], [0.85, 0.36]] }, { pts: [[0.35, 0.64], [0.85, 0.64]] }],
+      'ㅓ': [{ pts: [[0.15, 0.50], [0.65, 0.50]] }, { pts: [[0.65, 0.10], [0.65, 0.90]] }],
+      'ㅕ': [{ pts: [[0.15, 0.36], [0.65, 0.36]] }, { pts: [[0.15, 0.64], [0.65, 0.64]] }, { pts: [[0.65, 0.10], [0.65, 0.90]] }],
+      'ㅗ': [{ pts: [[0.50, 0.15], [0.50, 0.68]] }, { pts: [[0.10, 0.68], [0.90, 0.68]] }],
+      'ㅛ': [{ pts: [[0.34, 0.15], [0.34, 0.68]] }, { pts: [[0.66, 0.15], [0.66, 0.68]] }, { pts: [[0.10, 0.68], [0.90, 0.68]] }],
+      'ㅜ': [{ pts: [[0.10, 0.32], [0.90, 0.32]] }, { pts: [[0.50, 0.32], [0.50, 0.85]] }],
+      'ㅠ': [{ pts: [[0.10, 0.32], [0.90, 0.32]] }, { pts: [[0.34, 0.32], [0.34, 0.85]] }, { pts: [[0.66, 0.32], [0.66, 0.85]] }],
+      'ㅡ': [{ pts: [[0.10, 0.50], [0.90, 0.50]] }],
+      'ㅣ': [{ pts: [[0.50, 0.10], [0.50, 0.90]] }],
+      'ㅐ': [{ pts: [[0.22, 0.10], [0.22, 0.90]] }, { pts: [[0.22, 0.50], [0.62, 0.50]] }, { pts: [[0.78, 0.10], [0.78, 0.90]] }],
+      'ㅒ': [{ pts: [[0.22, 0.10], [0.22, 0.90]] }, { pts: [[0.22, 0.36], [0.62, 0.36]] }, { pts: [[0.22, 0.64], [0.62, 0.64]] }, { pts: [[0.78, 0.10], [0.78, 0.90]] }],
+      'ㅔ': [{ pts: [[0.12, 0.50], [0.46, 0.50]] }, { pts: [[0.46, 0.10], [0.46, 0.90]] }, { pts: [[0.80, 0.10], [0.80, 0.90]] }],
+      'ㅖ': [{ pts: [[0.12, 0.36], [0.46, 0.36]] }, { pts: [[0.12, 0.64], [0.46, 0.64]] }, { pts: [[0.46, 0.10], [0.46, 0.90]] }, { pts: [[0.80, 0.10], [0.80, 0.90]] }]
+    };
+
+    const COMBINED_VOWEL_MAP = {
+      'ㅘ': ['ㅗ', 'ㅏ'], 'ㅙ': ['ㅗ', 'ㅐ'], 'ㅚ': ['ㅗ', 'ㅣ'],
+      'ㅝ': ['ㅜ', 'ㅓ'], 'ㅞ': ['ㅜ', 'ㅔ'], 'ㅟ': ['ㅜ', 'ㅣ'],
+      'ㅢ': ['ㅡ', 'ㅣ']
+    };
+
+    function getVowelStrokes(jamo, box) {
+      const mapStrokes = (strokes, b) => strokes.map(st => ({
+        type: 'line',
+        pts: st.pts.map(([px, py]) => [b.x + px * b.w, b.y + py * b.h])
+      }));
+      if (VOWEL_STROKES[jamo]) return mapStrokes(VOWEL_STROKES[jamo], box);
+      if (COMBINED_VOWEL_MAP[jamo]) {
+        const [hV, vV] = COMBINED_VOWEL_MAP[jamo];
+        const hBox = { x: box.x, y: box.y + box.h * 0.54, w: box.w * 0.64, h: box.h * 0.42 };
+        const vBox = { x: box.x + box.w * 0.60, y: box.y, w: box.w * 0.40, h: box.h };
+        return [...mapStrokes(VOWEL_STROKES[hV], hBox), ...mapStrokes(VOWEL_STROKES[vV], vBox)];
+      }
+      return [];
+    }
+
+    const CHO_LIST = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const JUNG_LIST = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+    const JONG_LIST = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const HORIZ_VOWELS = new Set(['ㅗ','ㅛ','ㅜ','ㅠ','ㅡ']);
+    const COMB_VOWELS = new Set(['ㅘ','ㅙ','ㅚ','ㅝ','ㅞ','ㅟ','ㅢ']);
+
+    function getSyllableStrokes(ch, bx, by, boxSize) {
+      const toAbs = (rel) => ({
+        x: bx + rel.x * boxSize,
+        y: by + rel.y * boxSize,
+        w: rel.w * boxSize,
+        h: rel.h * boxSize
+      });
+
+      const code = ch.charCodeAt(0) - 0xAC00;
+      if (code < 0 || code > 11171) {
+        if (CONSONANT_STROKES[ch] || DOUBLE_MAP[ch]) {
+          return getConsonantStrokes(ch, toAbs({ x: 0.14, y: 0.14, w: 0.72, h: 0.72 }));
+        }
+        if (VOWEL_STROKES[ch] || COMBINED_VOWEL_MAP[ch]) {
+          return getVowelStrokes(ch, toAbs({ x: 0.14, y: 0.14, w: 0.72, h: 0.72 }));
+        }
+        return [];
+      }
+
+      const cho = CHO_LIST[Math.floor(code / 588)];
+      const jung = JUNG_LIST[Math.floor((code % 588) / 28)];
+      const jong = JONG_LIST[code % 28];
+      const hasJong = jong !== '';
+      const isHoriz = HORIZ_VOWELS.has(jung);
+      const isComb = COMB_VOWELS.has(jung);
+
+      let choRel, jungRel, jongRel;
+      if (!hasJong) {
+        if (isHoriz) {
+          choRel = { x: 0.16, y: 0.10, w: 0.68, h: 0.44 };
+          jungRel = { x: 0.10, y: 0.56, w: 0.80, h: 0.34 };
+        } else if (isComb) {
+          choRel = { x: 0.12, y: 0.12, w: 0.42, h: 0.44 };
+          jungRel = { x: 0.10, y: 0.12, w: 0.80, h: 0.78 };
+        } else {
+          choRel = { x: 0.10, y: 0.16, w: 0.42, h: 0.68 };
+          jungRel = { x: 0.56, y: 0.10, w: 0.34, h: 0.80 };
+        }
+      } else {
+        if (isHoriz) {
+          choRel = { x: 0.18, y: 0.06, w: 0.64, h: 0.32 };
+          jungRel = { x: 0.12, y: 0.39, w: 0.76, h: 0.24 };
+          jongRel = { x: 0.18, y: 0.65, w: 0.64, h: 0.29 };
+        } else if (isComb) {
+          choRel = { x: 0.12, y: 0.08, w: 0.38, h: 0.34 };
+          jungRel = { x: 0.12, y: 0.08, w: 0.76, h: 0.52 };
+          jongRel = { x: 0.18, y: 0.64, w: 0.64, h: 0.30 };
+        } else {
+          choRel = { x: 0.10, y: 0.08, w: 0.40, h: 0.46 };
+          jungRel = { x: 0.54, y: 0.06, w: 0.34, h: 0.50 };
+          jongRel = { x: 0.16, y: 0.60, w: 0.68, h: 0.34 };
+        }
+      }
+
+      const strokes = [
+        ...getConsonantStrokes(cho, toAbs(choRel)),
+        ...getVowelStrokes(jung, toAbs(jungRel))
+      ];
+      if (hasJong) {
+        strokes.push(...getConsonantStrokes(jong, toAbs(jongRel)));
+      }
+      return strokes;
+    }
+
+    function drawSmallArrow(ctx, x, y, dx, dy, len) {
+      const mag = Math.hypot(dx, dy) || 1;
+      const ux = dx / mag;
+      const uy = dy / mag;
+      const headLen = Math.max(5, len * 0.42);
+      const angle = Math.atan2(uy, ux);
+      const ex = x + ux * len;
+      const ey = y + uy * len;
+
+      ctx.save();
+      ctx.strokeStyle = '#EF4444';
+      ctx.fillStyle = '#EF4444';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex - headLen * Math.cos(angle - Math.PI / 6), ey - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(ex - headLen * Math.cos(angle + Math.PI / 6), ey - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function redrawTraceCanvas() {
+      const rect = traceWrap.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      if (w === 0 || h === 0) return;
+
+      traceCtx.clearRect(0, 0, w, h);
+
+      // Theme-aware guide colors
+      const cs = getComputedStyle(document.documentElement);
+      const mutedColor = cs.getPropertyValue('--muted-foreground').trim() || '#888888';
+
+      // 1. Solid Single-Line Guide + Start Dot + Red Direction Arrow
+      if (currentTarget) {
+        const chars = Array.from(currentTarget.text);
+        const count = Math.max(chars.length, 1);
+
+        const padX = Math.max(16, w * 0.04);
+        const gap = count > 1 ? Math.min(32, Math.max(12, w * 0.035)) : 0;
+        const maxBoxByWidth = (w - padX * 2 - gap * (count - 1)) / count;
+        const maxBoxByHeight = h * 0.84;
+        const boxSize = Math.min(maxBoxByWidth, maxBoxByHeight, 240);
+
+        const totalWidth = boxSize * count + gap * (count - 1);
+        const startX = (w - totalWidth) / 2;
+        const startY = (h - boxSize) / 2;
+        const guideWidth = Math.max(5, Math.min(9, boxSize * 0.042));
+        const arrowLen = Math.max(11, Math.min(18, boxSize * 0.095));
+
+        chars.forEach((ch, idx) => {
+          const bx = startX + idx * (boxSize + gap);
+          const by = startY;
+          const cx = bx + boxSize / 2;
+          const cy = by + boxSize / 2;
+
+          // Subtle notebook square & cross-hair
+          traceCtx.save();
+          traceCtx.strokeStyle = mutedColor;
+          traceCtx.globalAlpha = 0.18;
+          traceCtx.lineWidth = 1.2;
+          traceCtx.setLineDash([5, 5]);
+          traceCtx.strokeRect(bx, by, boxSize, boxSize);
+
+          traceCtx.globalAlpha = 0.12;
+          traceCtx.beginPath();
+          traceCtx.moveTo(bx, cy);
+          traceCtx.lineTo(bx + boxSize, cy);
+          traceCtx.moveTo(cx, by);
+          traceCtx.lineTo(cx, by + boxSize);
+          traceCtx.stroke();
+          traceCtx.restore();
+
+          const strokes = getSyllableStrokes(ch, bx, by, boxSize);
+
+          if (strokes.length === 0) {
+            // Fallback for non-Hangul characters
+            const fontSize = boxSize * 0.7;
+            traceCtx.save();
+            traceCtx.font = `500 ${fontSize}px sans-serif`;
+            traceCtx.textAlign = 'center';
+            traceCtx.textBaseline = 'middle';
+            traceCtx.fillStyle = mutedColor;
+            traceCtx.globalAlpha = 0.25;
+            traceCtx.fillText(ch, cx, cy);
+            traceCtx.restore();
+            return;
+          }
+
+          // A) Draw clean solid guide lines
+          traceCtx.save();
+          traceCtx.strokeStyle = mutedColor;
+          traceCtx.globalAlpha = 0.35;
+          traceCtx.lineWidth = guideWidth;
+          traceCtx.lineCap = 'round';
+          traceCtx.lineJoin = 'round';
+          traceCtx.setLineDash([]);
+
+          for (const st of strokes) {
+            traceCtx.beginPath();
+            if (st.type === 'circle') {
+              traceCtx.ellipse(st.cx, st.cy, st.rx, st.ry, 0, 0, Math.PI * 2);
+            } else {
+              traceCtx.moveTo(st.pts[0][0], st.pts[0][1]);
+              for (let i = 1; i < st.pts.length; i++) {
+                traceCtx.lineTo(st.pts[i][0], st.pts[i][1]);
+              }
+            }
+            traceCtx.stroke();
+          }
+          traceCtx.restore();
+
+          // B) Draw starting dot & small red direction arrow for each stroke
+          for (const st of strokes) {
+            let sx, sy, dx, dy, offX, offY;
+            if (st.type === 'circle') {
+              // Start at top of circle, go counter-clockwise (down-left)
+              sx = st.cx;
+              sy = st.cy - st.ry;
+              dx = -1;
+              dy = 0.35;
+              offX = -arrowLen * 0.45;
+              offY = -9;
+            } else {
+              sx = st.pts[0][0];
+              sy = st.pts[0][1];
+              dx = st.pts[1][0] - sx;
+              dy = st.pts[1][1] - sy;
+              const mag = Math.hypot(dx, dy) || 1;
+              // Perpendicular offset so the red arrow sits neatly beside the stroke
+              const px = -dy / mag;
+              const py = dx / mag;
+              offX = (dx / mag) * 4 + px * 9;
+              offY = (dy / mag) * 4 + py * 9;
+            }
+
+            // Starting dot
+            traceCtx.save();
+            traceCtx.fillStyle = mutedColor;
+            traceCtx.globalAlpha = 0.85;
+            traceCtx.beginPath();
+            traceCtx.arc(sx, sy, Math.max(4, guideWidth * 0.62), 0, Math.PI * 2);
+            traceCtx.fill();
+            traceCtx.restore();
+
+            // Small red direction arrow
+            drawSmallArrow(traceCtx, sx + offX, sy + offY, dx, dy, arrowLen);
+          }
+        });
+      }
+
+      // 2. Draw user's traced strokes (slightly slimmer for cleaner jamo separation)
+      traceCtx.save();
+      traceCtx.lineCap = 'round';
+      traceCtx.lineJoin = 'round';
+      traceCtx.lineWidth = 11;
+      traceCtx.setLineDash([]);
+
+      for (const stroke of userStrokes) {
+        if (stroke.length === 0) continue;
+        traceCtx.strokeStyle = stroke[0].color;
+        traceCtx.fillStyle = stroke[0].color;
+        if (stroke.length === 1) {
+          traceCtx.beginPath();
+          traceCtx.arc(stroke[0].x, stroke[0].y, 5.5, 0, Math.PI * 2);
+          traceCtx.fill();
+        } else {
+          traceCtx.beginPath();
+          traceCtx.moveTo(stroke[0].x, stroke[0].y);
+          for (let i = 1; i < stroke.length; i++) {
+            traceCtx.lineTo(stroke[i].x, stroke[i].y);
+          }
+          traceCtx.stroke();
+        }
+      }
+      traceCtx.restore();
+    }
+
+    function getPointerPos(e) {
+      const rect = traceCanvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    }
+
+    traceCanvas.addEventListener('pointerdown', (e) => {
+      if (isTransitioning) return;
+      initAudio();
+      isDrawing = true;
+      traceCanvas.setPointerCapture(e.pointerId);
+      const pos = getPointerPos(e);
+      currentStroke = [{ x: pos.x, y: pos.y, color: penColor }];
+      userStrokes.push(currentStroke);
+      redrawTraceCanvas();
+    });
+
+    traceCanvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing || !currentStroke) return;
+      const pos = getPointerPos(e);
+      currentStroke.push({ x: pos.x, y: pos.y, color: penColor });
+      redrawTraceCanvas();
+    });
+
+    function stopDrawing() {
+      isDrawing = false;
+      currentStroke = null;
+    }
+    traceCanvas.addEventListener('pointerup', stopDrawing);
+    traceCanvas.addEventListener('pointercancel', stopDrawing);
+
+    function clearTracePad() {
+      userStrokes = [];
+      redrawTraceCanvas();
+      const fb = document.getElementById('traceFeedback');
+      fb.textContent = '점선을 따라 손가락이나 펜으로 예쁘게 써 보세요!';
+      fb.className = 'text-sm font-bold text-[var(--muted-foreground)]';
+    }
+
+    function completeTrace() {
+      if (isTransitioning) return;
+      initAudio();
+
+      // Count total drawn points to ensure the child actually wrote something
+      const totalPoints = userStrokes.reduce((acc, s) => acc + s.length, 0);
+      const fb = document.getElementById('traceFeedback');
+
+      if (totalPoints < 6) {
+        playGentleBoop();
+        fb.textContent = '먼저 점선 위에 글자를 따라 써 보세요!';
+        fb.className = 'text-sm font-bold text-amber-500';
+        traceWrap.classList.remove('animate-shake');
+        void traceWrap.offsetWidth;
+        traceWrap.classList.add('animate-shake');
+        return;
+      }
+
+      // Celebrate!
+      isTransitioning = true;
+      score += 1;
+      document.getElementById('scoreText').textContent = score;
+
+      fb.textContent = `🎉 참 잘 썼어요! "${currentTarget.speak}" 최고예요!`;
+      fb.className = 'text-sm sm:text-base font-extrabold text-emerald-500';
+
+      playSuccessChime();
+      launchFireworks();
+      setTimeout(() => {
+        speakKorean(`참 잘 썼어요! ${currentTarget.speak}`, 0.92);
+      }, 180);
+
+      setTimeout(() => {
+        nextQuestion();
+      }, 2100);
+    }
+
+    // =========================================================
+    // 6. GAME FLOW (Stage 1, 2, 3)
+    // =========================================================
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function setStage(stage, specificWord = null) {
+      currentStage = stage;
+      const btns = [
+        document.getElementById('stage1Btn'),
+        document.getElementById('stage2Btn'),
+        document.getElementById('stage3Btn')
+      ];
+      btns.forEach((btn, idx) => {
+        if (idx + 1 === stage) {
+          btn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm';
+        } else {
+          btn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+        }
+      });
+
+      const quizView = document.getElementById('quizView');
+      const traceView = document.getElementById('traceView');
+
+      if (stage === 3) {
+        quizView.classList.add('hidden');
+        traceView.classList.remove('hidden');
+        traceView.classList.add('flex');
+      } else {
+        traceView.classList.add('hidden');
+        traceView.classList.remove('flex');
+        quizView.classList.remove('hidden');
+        document.getElementById('stageBadge').textContent =
+          stage === 1 ? '1단계 · 자음/모음' : '2단계 · 쉬운 낱말';
+      }
+
+      nextQuestion(specificWord);
+    }
+
+    function speakTarget() {
+      if (!currentTarget) return;
+      speakKorean(currentTarget.speak);
+    }
+
+    function nextQuestion(specificWord = null) {
+      isTransitioning = false;
+      const allWords = getAllWords();
+      const pool = currentStage === 1 ? STAGE_1_ITEMS : allWords;
+
+      if (specificWord) {
+        const found = pool.find(item => item.text === specificWord);
+        if (found) currentTarget = found;
+      } else {
+        let candidate;
+        do {
+          candidate = pool[Math.floor(Math.random() * pool.length)];
+        } while (currentTarget && candidate.text === currentTarget.text && pool.length > 1);
+        currentTarget = candidate;
+      }
+
+      if (currentStage === 3) {
+        // Stage 3: Tracing UI
+        document.getElementById('traceEmoji').textContent = currentTarget.emoji || '🌟';
+        document.getElementById('traceTargetWord').textContent = currentTarget.text;
+        userStrokes = [];
+        const fb = document.getElementById('traceFeedback');
+        fb.textContent = '점선을 따라 손가락이나 펜으로 예쁘게 써 보세요!';
+        fb.className = 'text-sm font-bold text-[var(--muted-foreground)]';
+        requestAnimationFrame(() => setupTraceCanvasSize());
+        speakTarget();
+        return;
+      }
+
+      // Stage 1 & 2: Left/Right Quiz UI
+      const targetTextEl = document.getElementById('targetText');
+      const targetEmojiEl = document.getElementById('targetEmoji');
+      const targetHintEl = document.getElementById('targetHint');
+      const feedbackEl = document.getElementById('feedbackBanner');
+
+      targetTextEl.textContent = currentTarget.text;
+      targetTextEl.classList.remove('animate-pop');
+      void targetTextEl.offsetWidth;
+      targetTextEl.classList.add('animate-pop');
+
+      if (currentStage === 1) {
+        targetTextEl.style.fontSize = 'clamp(5.5rem, 15vw, 9rem)';
+        targetEmojiEl.classList.add('hidden');
+        targetHintEl.innerHTML = '&nbsp;';
+      } else {
+        targetTextEl.style.fontSize = currentTarget.text.length >= 4
+          ? 'clamp(2.4rem, 7vw, 4.2rem)'
+          : 'clamp(3rem, 9vw, 5.2rem)';
+        targetEmojiEl.textContent = currentTarget.emoji || '🌟';
+        targetEmojiEl.classList.remove('hidden');
+        targetHintEl.innerHTML = '&nbsp;';
+      }
+
+      feedbackEl.textContent = '똑같은 글자를 찾아 눌러보세요!';
+      feedbackEl.className = 'text-sm font-bold mt-1 min-h-[1.5rem] text-[var(--muted-foreground)]';
+
+      // Build 4 Choices
+      let similarPool = currentTarget.similar && currentTarget.similar.length >= 3
+        ? currentTarget.similar
+        : allWords.filter(w => w.text !== currentTarget.text).map(w => w.text);
+
+      const distractors = shuffle(similarPool).slice(0, 3);
+      const choices = shuffle([currentTarget.text, ...distractors]);
+
+      const grid = document.getElementById('choicesGrid');
+      grid.innerHTML = '';
+
+      choices.forEach((choiceText) => {
+        const btn = document.createElement('button');
+        btn.className =
+          'choice-btn bg-[var(--background)] border-2 border-[var(--border)] hover:border-[var(--primary)] rounded-3xl p-4 flex flex-col items-center justify-center min-h-[110px] sm:min-h-[135px] shadow-sm cursor-pointer';
+
+        const span = document.createElement('span');
+        span.textContent = choiceText;
+        span.className = currentStage === 1
+          ? 'text-5xl sm:text-6xl font-black leading-none'
+          : 'text-2xl sm:text-4xl font-black leading-tight text-center break-keep';
+
+        btn.appendChild(span);
+        btn.onclick = () => handleChoice(choiceText, btn);
+        grid.appendChild(btn);
+      });
+
+      speakTarget();
+    }
+
+    function handleChoice(choiceText, btnEl) {
+      if (isTransitioning) return;
+      initAudio();
+
+      const feedbackEl = document.getElementById('feedbackBanner');
+      const targetHintEl = document.getElementById('targetHint');
+      const spokenName = SPEAK_MAP[choiceText] || choiceText;
+
+      if (choiceText === currentTarget.text) {
+        isTransitioning = true;
+        score += 1;
+        document.getElementById('scoreText').textContent = score;
+
+        btnEl.classList.remove('border-[var(--border)]', 'bg-[var(--background)]');
+        btnEl.classList.add('border-emerald-500', 'bg-emerald-500/15', 'scale-105');
+
+        targetHintEl.textContent = `✨ ${currentTarget.speak}!`;
+        feedbackEl.textContent = `🎉 참 잘했어요! "${currentTarget.speak}" 맞아요!`;
+        feedbackEl.className = 'text-sm sm:text-base font-extrabold mt-1 min-h-[1.5rem] text-emerald-500';
+
+        playSuccessChime();
+        launchFireworks();
+        setTimeout(() => {
+          speakKorean(`정답! ${currentTarget.speak}`, 0.92);
+        }, 180);
+
+        setTimeout(() => {
+          nextQuestion();
+        }, 1900);
+      } else {
+        btnEl.classList.remove('animate-shake');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('animate-shake', 'border-amber-500', 'bg-amber-500/10');
+
+        feedbackEl.textContent = `이건 "${spokenName}"이에요! 다시 찾아볼까요?`;
+        feedbackEl.className = 'text-sm font-bold mt-1 min-h-[1.5rem] text-amber-500';
+
+        playGentleBoop();
+        setTimeout(() => {
+          speakKorean(spokenName, 0.85);
+        }, 140);
+      }
+    }
+
+    // =========================================================
+    // 7. CUSTOM WORD MODAL (Stage 2 & 3)
+    // =========================================================
+    const PRESET_EMOJIS = ['🌟', '🐰', '🐻', '🦁', '🌸', '🍓', '🚗', '❤️', '🎵', '🦕'];
+    let selectedEmoji = '🌟';
+
+    function renderEmojiPicker() {
+      const container = document.getElementById('emojiPicker');
+      container.innerHTML = '';
+      PRESET_EMOJIS.forEach(em => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = em;
+        btn.className = `w-9 h-9 rounded-xl text-xl flex items-center justify-center border cursor-pointer transition-all ${
+          em === selectedEmoji
+            ? 'border-[var(--primary)] bg-[var(--primary)]/15 scale-110'
+            : 'border-[var(--border)] bg-[var(--background)]'
+        }`;
+        btn.onclick = () => {
+          selectedEmoji = em;
+          renderEmojiPicker();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function renderCustomWordList() {
+      const listEl = document.getElementById('customWordList');
+      listEl.innerHTML = '';
+      if (customWords.length === 0) {
+        listEl.innerHTML = '<p class="text-xs text-[var(--muted-foreground)] py-2">아직 추가한 단어가 없어요.</p>';
+        return;
+      }
+
+      customWords.forEach((w, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 bg-[var(--background)] border border-[var(--border)] rounded-2xl px-3 py-2';
+        row.innerHTML = `
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <span class="text-lg">${w.emoji || '🌟'}</span>
+            <span>${w.text}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">연습</button>
+            <button type="button" class="text-xs font-bold px-2 py-1 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer">삭제</button>
+          </div>
+        `;
+        const [practiceBtn, delBtn] = row.querySelectorAll('button');
+        practiceBtn.onclick = () => {
+          closeWordModal();
+          setStage(currentStage === 1 ? 2 : currentStage, w.text);
+        };
+        delBtn.onclick = () => {
+          customWords.splice(idx, 1);
+          saveCustomWords();
+          renderCustomWordList();
+        };
+        listEl.appendChild(row);
+      });
+    }
+
+    function saveCustomWords() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(customWords));
+      } catch (e) {}
+    }
+
+    function openWordModal() {
+      renderEmojiPicker();
+      renderCustomWordList();
+      const modal = document.getElementById('wordModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('newWordInput').focus();
+    }
+
+    function closeWordModal() {
+      const modal = document.getElementById('wordModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function addCustomWord(e) {
+      e.preventDefault();
+      const input = document.getElementById('newWordInput');
+      const word = input.value.trim();
+      if (!word) return;
+
+      const exists = getAllWords().some(w => w.text === word);
+      if (!exists) {
+        customWords.push({
+          text: word,
+          speak: word,
+          emoji: selectedEmoji,
+          similar: []
+        });
+        SPEAK_MAP[word] = word;
+        saveCustomWords();
+      }
+
+      input.value = '';
+      renderCustomWordList();
+      speakKorean(`${word} 추가했어요`, 0.92);
+    }
+
+    // =========================================================
+    // 8. INITIALIZATION
+    // =========================================================
+    if ('speechSynthesis' in window) {
+      populateVoiceSelect();
+      window.speechSynthesis.onvoiceschanged = () => {
+        populateVoiceSelect();
+      };
+    }
+
+    document.getElementById('startBtn').addEventListener('click', () => {
+      initAudio();
+      document.getElementById('startOverlay').classList.add('hidden');
+      setStage(1);
+    });
+  </script>
+</body>
+</html>
