@@ -110,23 +110,23 @@
     <div class="flex items-center gap-1.5 bg-[var(--card)] p-1.5 rounded-2xl border border-[var(--border)] shadow-sm overflow-x-auto">
       <button id="stage1Btn" onclick="setStage(1)"
         class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
-        1단계 · 글자
+        1단계
       </button>
       <button id="stage2Btn" onclick="setStage(2)"
         class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
-        2단계 · 낱말
+        2단계
       </button>
       <button id="stage3Btn" onclick="setStage(3)"
         class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap">
-        3단계 · 따라쓰기
+        3단계
       </button>
     </div>
 
     <!-- Right Controls: Add Word, Score, Sound -->
     <div class="flex items-center gap-2">
-      <button onclick="openWordModal()"
+      <button onclick="openWordModal()" title="단어 추가" aria-label="단어 추가"
         class="bg-[var(--card)] border border-[var(--border)] px-3 py-2 rounded-2xl text-xs sm:text-sm font-bold shadow-sm hover:border-[var(--primary)] transition-colors cursor-pointer">
-        ➕ 단어 추가
+        ➕
       </button>
       <div class="flex items-center gap-1.5 bg-[var(--card)] border border-[var(--border)] px-3 py-2 rounded-2xl font-bold text-sm sm:text-base shadow-sm">
         <span>⭐</span>
@@ -151,10 +151,11 @@
       <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-between shadow-sm min-h-[280px] sm:min-h-[380px] relative overflow-hidden">
         <div class="w-full flex items-center justify-between">
           <span id="stageBadge" class="text-xs sm:text-sm font-bold px-3 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">
-            1단계 · 자음/모음
+            1단계
           </span>
-          <button onclick="nextQuestion()" class="text-xs sm:text-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2.5 py-1 rounded-lg border border-[var(--border)] cursor-pointer">
-            다른 문제 ↻
+          <button onclick="nextQuestion()" title="다른 문제" aria-label="다른 문제"
+            class="text-lg font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] w-10 h-10 flex items-center justify-center rounded-xl border border-[var(--border)] cursor-pointer active:scale-95 transition-transform">
+            ↻
           </button>
         </div>
 
@@ -171,21 +172,19 @@
           </div>
         </div>
 
-        <!-- Replay Sound Button -->
-        <button id="replayBtn" type="button" onclick="speakTarget()"
+        <!-- Replay Sound Button (Icon only) -->
+        <button id="replayBtn" type="button" onclick="speakTarget()" title="소리 다시 듣기" aria-label="소리 다시 듣기"
           style="touch-action: manipulation;"
-          class="w-full sm:w-auto flex items-center justify-center gap-2 bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-base sm:text-lg px-7 py-3.5 rounded-2xl shadow-md hover:opacity-95 active:scale-95 transition-all cursor-pointer">
+          class="w-20 h-14 sm:w-24 sm:h-14 flex items-center justify-center bg-[var(--primary)] text-[var(--primary-foreground)] text-2xl sm:text-3xl rounded-2xl shadow-md hover:opacity-95 active:scale-95 transition-all cursor-pointer">
           <span>🔊</span>
-          <span>소리 다시 듣기</span>
         </button>
       </section>
 
       <!-- RIGHT SCREEN: Choices -->
       <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-sm min-h-[280px] sm:min-h-[380px]">
-        <div class="text-center mb-3">
-          <h2 class="text-base sm:text-lg font-extrabold">똑같은 글자를 골라보세요!</h2>
-          <p id="feedbackBanner" class="text-sm font-bold mt-1 min-h-[1.5rem] text-[var(--muted-foreground)]">
-            카드를 누르면 소리가 나와요
+        <div class="text-center mb-2 min-h-[1.75rem] flex items-center justify-center">
+          <p id="feedbackBanner" class="text-base sm:text-lg font-extrabold text-[var(--muted-foreground)]">
+            &nbsp;
           </p>
         </div>
 
@@ -202,22 +201,18 @@
       <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl px-6 py-4 sm:py-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
         <div class="flex items-center gap-4">
           <span id="traceEmoji" class="text-4xl sm:text-5xl">🦋</span>
-          <div>
-            <div class="text-xs font-bold text-[var(--muted-foreground)]">3단계 · 점선 따라 쓰기</div>
-            <div id="traceTargetWord" class="text-3xl sm:text-5xl font-black tracking-wide leading-tight">나비</div>
-          </div>
+          <div id="traceTargetWord" class="text-3xl sm:text-5xl font-black tracking-wide leading-tight">나비</div>
         </div>
 
         <div class="flex items-center gap-2">
-          <button id="traceSpeakBtn" type="button" onclick="speakTarget()"
+          <button id="traceSpeakBtn" type="button" onclick="speakTarget()" title="듣기" aria-label="듣기"
             style="touch-action: manipulation;"
-            class="flex items-center gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-sm sm:text-base px-4 py-2.5 rounded-2xl shadow-sm hover:opacity-95 active:scale-95 transition-all cursor-pointer">
+            class="flex items-center justify-center bg-[var(--primary)] text-[var(--primary-foreground)] text-xl sm:text-2xl w-14 h-12 rounded-2xl shadow-sm hover:opacity-95 active:scale-95 transition-all cursor-pointer">
             <span>🔊</span>
-            <span>듣기</span>
           </button>
-          <button onclick="nextQuestion()"
-            class="text-xs sm:text-sm font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-3.5 py-2.5 rounded-2xl border border-[var(--border)] cursor-pointer">
-            다른 단어 ↻
+          <button onclick="nextQuestion()" title="다른 단어" aria-label="다른 단어"
+            class="text-lg sm:text-xl font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] w-12 h-12 flex items-center justify-center rounded-2xl border border-[var(--border)] cursor-pointer active:scale-95 transition-transform">
+            ↻
           </button>
         </div>
       </section>
@@ -225,8 +220,8 @@
       <!-- BOTTOM: Dotted Tracing Canvas -->
       <section class="bg-[var(--card)] border-2 border-[var(--border)] rounded-3xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p id="traceFeedback" class="text-sm font-bold text-[var(--muted-foreground)]">
-            점선을 따라 손가락이나 펜으로 예쁘게 써 보세요!
+          <p id="traceFeedback" class="text-sm sm:text-base font-extrabold text-[var(--muted-foreground)] min-h-[1.5rem]">
+            &nbsp;
           </p>
           <!-- Simple Pen Colors -->
           <div class="flex items-center gap-2">
@@ -242,15 +237,15 @@
           <canvas id="traceCanvas" class="w-full h-full block"></canvas>
         </div>
 
-        <!-- Action Buttons -->
+        <!-- Action Buttons (Icon-focused) -->
         <div class="flex items-center justify-between gap-3 pt-1">
-          <button onclick="clearTracePad()"
-            class="flex-1 sm:flex-none px-5 py-3 rounded-2xl border-2 border-[var(--border)] font-bold text-sm sm:text-base hover:bg-[var(--secondary)] active:scale-95 transition-all cursor-pointer">
-            🔄 다시 쓰기
+          <button onclick="clearTracePad()" title="다시 쓰기" aria-label="다시 쓰기"
+            class="flex-1 sm:flex-none px-6 py-3 rounded-2xl border-2 border-[var(--border)] font-bold text-xl hover:bg-[var(--secondary)] active:scale-95 transition-all cursor-pointer">
+            🔄
           </button>
-          <button id="traceDoneBtn" onclick="completeTrace()"
-            class="flex-1 sm:flex-none px-8 py-3 rounded-2xl bg-emerald-500 text-white font-extrabold text-base sm:text-lg shadow-md hover:bg-emerald-600 active:scale-95 transition-all cursor-pointer">
-            ✅ 다 썼어요!
+          <button id="traceDoneBtn" onclick="completeTrace()" title="다 썼어요!" aria-label="다 썼어요!"
+            class="flex-1 sm:flex-none px-10 py-3 rounded-2xl bg-emerald-500 text-white font-extrabold text-xl shadow-md hover:bg-emerald-600 active:scale-95 transition-all cursor-pointer">
+            ✅
           </button>
         </div>
       </section>
@@ -259,7 +254,7 @@
   </main>
 
   <footer class="w-full max-w-5xl mx-auto px-4 py-2 text-center text-[11px] text-[var(--muted-foreground)] opacity-75">
-    <span>v1.4</span>
+    <span>v1.5</span>
     <span id="ttsStatus" class="ml-1.5">· 음성 확인 중</span>
   </footer>
 
@@ -461,7 +456,7 @@
     }
 
     let fallbackAudioEl = null;
-    function playExternalTtsFallback(text) {
+    function playExternalTtsFallback(text, onDone = null) {
       try {
         if (fallbackAudioEl) {
           fallbackAudioEl.pause();
@@ -473,9 +468,18 @@
         audio.src = url;
         fallbackAudioEl = audio;
         audio.onplay = () => setTtsStatus(`웹음성 재생: ${text}`);
-        audio.onerror = () => setTtsStatus(`웹음성도 실패(${text})`);
-        audio.play().catch(() => setTtsStatus('오디오 재생 차단됨'));
-      } catch (e) {}
+        audio.onended = () => { if (onDone) onDone(); };
+        audio.onerror = () => {
+          setTtsStatus(`웹음성도 실패(${text})`);
+          if (onDone) onDone();
+        };
+        audio.play().catch(() => {
+          setTtsStatus('오디오 재생 차단됨');
+          if (onDone) onDone();
+        });
+      } catch (e) {
+        if (onDone) onDone();
+      }
     }
 
     function createUtterance(text, rate, voiceObj) {
@@ -491,10 +495,14 @@
       return utter;
     }
 
-    function speakKorean(text, rate = 0.95, fromUserGesture = false) {
-      if (isMuted) return;
+    let seqTimer = null;
+    function speakKorean(text, rate = 0.95, fromUserGesture = false, onDone = null) {
+      if (isMuted) {
+        if (onDone) onDone();
+        return;
+      }
       if (!('speechSynthesis' in window)) {
-        playExternalTtsFallback(text);
+        playExternalTtsFallback(text, onDone);
         return;
       }
       try {
@@ -505,7 +513,6 @@
 
         const koVoices = getRankedKoreanVoices();
         const chosen = koVoices.find(v => v.voiceURI === selectedVoiceURI) || koVoices[0] || null;
-        // Build fallback chain: chosen voice -> other local/ko voices -> null (OS default)
         const voiceCandidates = [];
         if (chosen) voiceCandidates.push(chosen);
         koVoices.forEach(v => {
@@ -513,10 +520,20 @@
         });
         voiceCandidates.push(null);
 
+        let doneCalled = false;
+        const finish = () => {
+          if (doneCalled) return;
+          doneCalled = true;
+          if (onDone) onDone();
+        };
+
         const trySpeak = (idx) => {
-          if (isMuted) return;
+          if (isMuted) {
+            finish();
+            return;
+          }
           if (idx >= voiceCandidates.length) {
-            playExternalTtsFallback(text);
+            playExternalTtsFallback(text, finish);
             return;
           }
 
@@ -533,6 +550,7 @@
           utter.onend = () => {
             settled = true;
             if (currentUtterance === utter) currentUtterance = null;
+            finish();
           };
 
           utter.onerror = (ev) => {
@@ -540,7 +558,10 @@
             settled = true;
             const errCode = ev && ev.error ? ev.error : 'err';
             setTtsStatus(`음성 오류(${errCode}) · 재시도`);
-            if (errCode === 'not-allowed') return;
+            if (errCode === 'not-allowed') {
+              finish();
+              return;
+            }
             setTimeout(() => trySpeak(idx + 1), 100);
           };
 
@@ -550,7 +571,6 @@
           window.speechSynthesis.speak(utter);
           speechUnlocked = true;
 
-          // Watchdog if neither onstart nor onerror fires
           if (fromUserGesture && idx === 0) {
             speakTimer = setTimeout(() => {
               speakTimer = null;
@@ -566,7 +586,6 @@
         const busy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
         if (busy) {
           window.speechSynthesis.cancel();
-          // Android/tablet TTS needs ~100ms after cancel() or it throws synthesis-failed
           if (fromUserGesture && !speechUnlocked) {
             trySpeak(0);
           } else {
@@ -579,8 +598,37 @@
           trySpeak(0);
         }
       } catch (e) {
-        playExternalTtsFallback(text);
+        playExternalTtsFallback(text, onDone);
       }
+    }
+
+    function speakSequence(items, fromUserGesture = false) {
+      if (seqTimer) {
+        clearTimeout(seqTimer);
+        seqTimer = null;
+      }
+      if (!items || items.length === 0 || isMuted) return;
+      const runIdx = (i, isGesture) => {
+        if (i >= items.length || isMuted) return;
+        const item = items[i];
+        let advanced = false;
+        const next = () => {
+          if (advanced) return;
+          advanced = true;
+          if (seqTimer) {
+            clearTimeout(seqTimer);
+            seqTimer = null;
+          }
+          if (i + 1 < items.length) {
+            setTimeout(() => runIdx(i + 1, false), 140);
+          }
+        };
+        // Safety fallback in case onend never fires on mobile
+        const estMs = Math.max(2200, (item.text || '').length * 240);
+        seqTimer = setTimeout(next, estMs);
+        speakKorean(item.text, item.rate || 0.95, isGesture, next);
+      };
+      runIdx(0, fromUserGesture);
     }
 
     function withReadyAudio(fn) {
@@ -1199,25 +1247,159 @@
       userStrokes = [];
       redrawTraceCanvas();
       const fb = document.getElementById('traceFeedback');
-      fb.textContent = '점선을 따라 손가락이나 펜으로 예쁘게 써 보세요!';
-      fb.className = 'text-sm font-bold text-[var(--muted-foreground)]';
+      fb.innerHTML = '&nbsp;';
+      fb.className = 'text-sm sm:text-base font-extrabold text-[var(--muted-foreground)] min-h-[1.5rem]';
+    }
+
+    function sampleGuidePointsForChar(strokes) {
+      const pts = [];
+      const step = 7;
+      for (const st of strokes) {
+        if (st.type === 'circle') {
+          const steps = Math.max(16, Math.ceil((2 * Math.PI * Math.max(st.rx, st.ry)) / step));
+          for (let i = 0; i < steps; i++) {
+            const a = (Math.PI * 2 * i) / steps;
+            pts.push([st.cx + Math.cos(a) * st.rx, st.cy + Math.sin(a) * st.ry]);
+          }
+        } else if (st.pts && st.pts.length >= 2) {
+          for (let i = 1; i < st.pts.length; i++) {
+            const [x1, y1] = st.pts[i - 1];
+            const [x2, y2] = st.pts[i];
+            const dist = Math.hypot(x2 - x1, y2 - y1);
+            const n = Math.max(1, Math.ceil(dist / step));
+            for (let k = 0; k <= n; k++) {
+              const t = k / n;
+              pts.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]);
+            }
+          }
+        }
+      }
+      return pts;
+    }
+
+    function getDensifiedUserPoints() {
+      const pts = [];
+      const step = 7;
+      for (const stroke of userStrokes) {
+        if (!stroke || stroke.length === 0) continue;
+        pts.push([stroke[0].x, stroke[0].y]);
+        for (let i = 1; i < stroke.length; i++) {
+          const x1 = stroke[i - 1].x;
+          const y1 = stroke[i - 1].y;
+          const x2 = stroke[i].x;
+          const y2 = stroke[i].y;
+          const dist = Math.hypot(x2 - x1, y2 - y1);
+          const n = Math.max(1, Math.ceil(dist / step));
+          for (let k = 1; k <= n; k++) {
+            const t = k / n;
+            pts.push([x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]);
+          }
+        }
+      }
+      return pts;
+    }
+
+    function evaluateTraceSimilarity() {
+      const userPts = getDensifiedUserPoints();
+      if (userPts.length < 10) return { ok: false, reason: 'empty' };
+
+      const rect = traceWrap.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      if (w === 0 || h === 0 || !currentTarget) return { ok: false, reason: 'empty' };
+
+      const chars = Array.from(currentTarget.text);
+      const count = Math.max(chars.length, 1);
+      const padX = Math.max(16, w * 0.04);
+      const gap = count > 1 ? Math.min(32, Math.max(12, w * 0.035)) : 0;
+      const maxBoxByWidth = (w - padX * 2 - gap * (count - 1)) / count;
+      const maxBoxByHeight = h * 0.84;
+      const boxSize = Math.min(maxBoxByWidth, maxBoxByHeight, 240);
+      const totalWidth = boxSize * count + gap * (count - 1);
+      const startX = (w - totalWidth) / 2;
+      const startY = (h - boxSize) / 2;
+
+      const allGuidePts = [];
+      const charGuideSets = [];
+
+      chars.forEach((ch, idx) => {
+        const bx = startX + idx * (boxSize + gap);
+        const by = startY;
+        const strokes = getSyllableStrokes(ch, bx, by, boxSize);
+        const charPts = sampleGuidePointsForChar(strokes);
+        if (charPts.length > 0) {
+          charGuideSets.push(charPts);
+          allGuidePts.push(...charPts);
+        }
+      });
+
+      // Fallback if target contains non-Hangul characters without stroke data
+      if (allGuidePts.length === 0) {
+        return { ok: userPts.length >= 18, reason: 'fallback' };
+      }
+
+      const tol = Math.max(24, boxSize * 0.17);
+      const tolSq = tol * tol;
+      const precTolSq = (tol * 1.45) * (tol * 1.45);
+
+      let minCharCoverage = 1;
+      let totalCovered = 0;
+
+      for (const charPts of charGuideSets) {
+        let charCovered = 0;
+        for (const [gx, gy] of charPts) {
+          let hit = false;
+          for (const [ux, uy] of userPts) {
+            const dx = gx - ux;
+            const dy = gy - uy;
+            if (dx * dx + dy * dy <= tolSq) {
+              hit = true;
+              break;
+            }
+          }
+          if (hit) charCovered++;
+        }
+        const cov = charCovered / charPts.length;
+        if (cov < minCharCoverage) minCharCoverage = cov;
+        totalCovered += charCovered;
+      }
+
+      const overallCoverage = totalCovered / allGuidePts.length;
+
+      let nearGuideCount = 0;
+      for (const [ux, uy] of userPts) {
+        let near = false;
+        for (const [gx, gy] of allGuidePts) {
+          const dx = gx - ux;
+          const dy = gy - uy;
+          if (dx * dx + dy * dy <= precTolSq) {
+            near = true;
+            break;
+          }
+        }
+        if (near) nearGuideCount++;
+      }
+      const precision = nearGuideCount / userPts.length;
+
+      const ok = overallCoverage >= 0.58 && minCharCoverage >= 0.45 && precision >= 0.42;
+      return { ok, overallCoverage, minCharCoverage, precision };
     }
 
     function completeTrace() {
       if (isTransitioning) return;
       initAudio();
 
-      // Count total drawn points to ensure the child actually wrote something
-      const totalPoints = userStrokes.reduce((acc, s) => acc + s.length, 0);
       const fb = document.getElementById('traceFeedback');
+      const result = evaluateTraceSimilarity();
 
-      if (totalPoints < 6) {
+      if (!result.ok) {
         playGentleBoop();
-        fb.textContent = '먼저 점선 위에 글자를 따라 써 보세요!';
-        fb.className = 'text-sm font-bold text-amber-500';
+        fb.textContent = '✏️ 선을 따라 다시 써 볼까요?';
+        fb.className = 'text-sm sm:text-base font-extrabold text-amber-500 min-h-[1.5rem]';
         traceWrap.classList.remove('animate-shake');
         void traceWrap.offsetWidth;
         traceWrap.classList.add('animate-shake');
+        speakKorean('선 따라 조금 더 꼼꼼히 써 볼까요', 0.88, true);
         return;
       }
 
@@ -1226,8 +1408,8 @@
       score += 1;
       document.getElementById('scoreText').textContent = score;
 
-      fb.textContent = `🎉 참 잘 썼어요! "${currentTarget.speak}" 최고예요!`;
-      fb.className = 'text-sm sm:text-base font-extrabold text-emerald-500';
+      fb.textContent = '🎉';
+      fb.className = 'text-lg sm:text-xl font-extrabold text-emerald-500 min-h-[1.5rem]';
 
       playSuccessChime();
       launchFireworks();
@@ -1243,6 +1425,8 @@
     // =========================================================
     // 6. GAME FLOW (Stage 1, 2, 3)
     // =========================================================
+    const stageIntroSpoken = { 1: false, 2: false, 3: false };
+
     function shuffle(arr) {
       const copy = [...arr];
       for (let i = copy.length - 1; i > 0; i--) {
@@ -1278,11 +1462,12 @@
         traceView.classList.add('hidden');
         traceView.classList.remove('flex');
         quizView.classList.remove('hidden');
-        document.getElementById('stageBadge').textContent =
-          stage === 1 ? '1단계 · 자음/모음' : '2단계 · 쉬운 낱말';
+        document.getElementById('stageBadge').textContent = `${stage}단계`;
       }
 
-      nextQuestion(specificWord);
+      const needIntro = !stageIntroSpoken[stage];
+      stageIntroSpoken[stage] = true;
+      nextQuestion(specificWord, needIntro);
     }
 
     function speakTarget(fromUserGesture = true) {
@@ -1291,7 +1476,7 @@
       speakKorean(currentTarget.speak, 0.95, fromUserGesture);
     }
 
-    function nextQuestion(specificWord = null) {
+    function nextQuestion(specificWord = null, playIntro = false) {
       isTransitioning = false;
       const allWords = getAllWords();
       const pool = currentStage === 1 ? STAGE_1_ITEMS : allWords;
@@ -1307,16 +1492,29 @@
         currentTarget = candidate;
       }
 
+      const introText = currentStage === 1
+        ? '똑같은 글자를 골라보세요'
+        : currentStage === 2
+          ? '똑같은 낱말을 골라보세요'
+          : '선을 따라 예쁘게 써 보세요';
+
       if (currentStage === 3) {
         // Stage 3: Tracing UI
         document.getElementById('traceEmoji').textContent = currentTarget.emoji || '🌟';
         document.getElementById('traceTargetWord').textContent = currentTarget.text;
         userStrokes = [];
         const fb = document.getElementById('traceFeedback');
-        fb.textContent = '점선을 따라 손가락이나 펜으로 예쁘게 써 보세요!';
-        fb.className = 'text-sm font-bold text-[var(--muted-foreground)]';
+        fb.innerHTML = '&nbsp;';
+        fb.className = 'text-sm sm:text-base font-extrabold text-[var(--muted-foreground)] min-h-[1.5rem]';
         requestAnimationFrame(() => setupTraceCanvasSize());
-        speakTarget(false);
+        if (playIntro) {
+          speakSequence([
+            { text: introText, rate: 0.78 },
+            { text: currentTarget.speak, rate: 0.95 }
+          ], true);
+        } else {
+          speakTarget(false);
+        }
         return;
       }
 
@@ -1344,8 +1542,8 @@
         targetHintEl.innerHTML = '&nbsp;';
       }
 
-      feedbackEl.textContent = '똑같은 글자를 찾아 눌러보세요!';
-      feedbackEl.className = 'text-sm font-bold mt-1 min-h-[1.5rem] text-[var(--muted-foreground)]';
+      feedbackEl.innerHTML = '&nbsp;';
+      feedbackEl.className = 'text-base sm:text-lg font-extrabold text-[var(--muted-foreground)]';
 
       // Build 4 Choices
       let similarPool = currentTarget.similar && currentTarget.similar.length >= 3
@@ -1374,7 +1572,14 @@
         grid.appendChild(btn);
       });
 
-      speakTarget(false);
+      if (playIntro) {
+        speakSequence([
+          { text: introText, rate: 0.78 },
+          { text: currentTarget.speak, rate: 0.95 }
+        ], true);
+      } else {
+        speakTarget(false);
+      }
     }
 
     function handleChoice(choiceText, btnEl) {
@@ -1393,9 +1598,9 @@
         btnEl.classList.remove('border-[var(--border)]', 'bg-[var(--background)]');
         btnEl.classList.add('border-emerald-500', 'bg-emerald-500/15', 'scale-105');
 
-        targetHintEl.textContent = `✨ ${currentTarget.speak}!`;
-        feedbackEl.textContent = `🎉 참 잘했어요! "${currentTarget.speak}" 맞아요!`;
-        feedbackEl.className = 'text-sm sm:text-base font-extrabold mt-1 min-h-[1.5rem] text-emerald-500';
+        targetHintEl.textContent = `✨ ${currentTarget.speak}`;
+        feedbackEl.textContent = '🎉';
+        feedbackEl.className = 'text-xl sm:text-2xl font-extrabold text-emerald-500';
 
         playSuccessChime();
         launchFireworks();
@@ -1411,8 +1616,8 @@
         void btnEl.offsetWidth;
         btnEl.classList.add('animate-shake', 'border-amber-500', 'bg-amber-500/10');
 
-        feedbackEl.textContent = `이건 "${spokenName}"이에요! 다시 찾아볼까요?`;
-        feedbackEl.className = 'text-sm font-bold mt-1 min-h-[1.5rem] text-amber-500';
+        feedbackEl.textContent = `"${spokenName}"`;
+        feedbackEl.className = 'text-base sm:text-lg font-extrabold text-amber-500';
 
         playGentleBoop();
         setTimeout(() => {
