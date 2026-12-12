@@ -268,7 +268,7 @@
   </main>
 
   <footer class="w-full max-w-5xl mx-auto px-4 py-2 text-center text-[11px] text-[var(--muted-foreground)] opacity-75">
-    <span>v1.8</span>
+    <span>v1.9</span>
     <span id="ttsStatus" class="ml-1.5">· 음성 준비 중</span>
   </footer>
 
@@ -1414,9 +1414,9 @@
         return { ok: userPts.length >= 18, reason: 'fallback' };
       }
 
-      const tol = Math.min(28, Math.max(16, boxSize * 0.14));
+      const tol = Math.min(38, Math.max(20, boxSize * 0.17));
       const tolSq = tol * tol;
-      const precTolSq = (tol * 1.35) * (tol * 1.35);
+      const precTolSq = (tol * 1.45) * (tol * 1.45);
 
       let minCharCoverage = 1;
       let totalCovered = 0;
@@ -1456,10 +1456,11 @@
         if (near) nearGuideCount++;
       }
       const precision = nearGuideCount / userPts.length;
-      const notOverScribbled = userPts.length <= allGuidePts.length * 3.5;
+      const notOverScribbled = userPts.length <= allGuidePts.length * 4.0;
+      const similarity = overallCoverage * 0.6 + precision * 0.4;
 
-      const ok = overallCoverage >= 0.60 && minCharCoverage >= 0.48 && precision >= 0.48 && notOverScribbled;
-      return { ok, overallCoverage, minCharCoverage, precision };
+      const ok = similarity >= 0.70 && minCharCoverage >= 0.40 && notOverScribbled;
+      return { ok, similarity, overallCoverage, minCharCoverage, precision };
     }
 
     function addScore(delta = 1) {
@@ -1874,7 +1875,7 @@
     // =========================================================
     // 9. SERVICE WORKER & AUTO-UPDATE (Zero manual refresh)
     // =========================================================
-    const APP_VERSION = '1.8.0';
+    const APP_VERSION = '1.9.0';
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       let hadController = Boolean(navigator.serviceWorker.controller);
       let reloading = false;
